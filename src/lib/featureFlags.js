@@ -47,8 +47,26 @@ const COT_DS_DON = [
   'customer_phone', 'kitchen_staff_names',
 ].join(',');
 
+// Máy chủ dữ liệu trả TỐI ĐA 1000 dòng mỗi lần hỏi. 15/12/2026 tiệm vượt 1000 đơn
+// -> danh sách xếp theo giờ giao tăng dần bị cắt mất ĐÚNG các đơn mới nhất (26 đơn
+// trường học sáng đó không ai thấy). Giờ hỏi từng trang 1000 dòng cho tới hết.
+// taoTruyVan() phải tạo truy vấn MỚI mỗi lần gọi (builder của supabase dùng 1 lần).
+const MOI_TRANG = 1000;
+export async function layHetTrang(taoTruyVan, { toiDa = 50 } = {}) {
+  const tatCa = [];
+  for (let trang = 0; trang < toiDa; trang += 1) {
+    const tu = trang * MOI_TRANG;
+    const { data, error } = await taoTruyVan().range(tu, tu + MOI_TRANG - 1);
+    if (error) return { data: null, error };
+    tatCa.push(...(data || []));
+    if (!data || data.length < MOI_TRANG) break;
+  }
+  return { data: tatCa, error: null };
+}
+
 async function listOrdersV2Cu() {
-  const { data, error } = await supabase.from('order_operations_list').select('*').order('required_at', { ascending: true });
+  const { data, error } = await layHetTrang(() => supabase.from('order_operations_list').select('*')
+    .order('required_at', { ascending: true }).order('id', { ascending: true }));
   if (error) throw error;
   return data || [];
 }
@@ -63,10 +81,12 @@ async function listOrdersV2Cu() {
 export async function listOrdersV2() {
   try {
     const [ds, tre] = await Promise.all([
-      supabase.from('order_operations_list').select(COT_DS_DON).order('required_at', { ascending: true }),
-      supabase.from('order_lateness_detail')
+      layHetTrang(() => supabase.from('order_operations_list').select(COT_DS_DON)
+        .order('required_at', { ascending: true }).order('id', { ascending: true })),
+      layHetTrang(() => supabase.from('order_lateness_detail')
         .select('order_id,kitchen_late,kitchen_staff_name,shipper_late,shipper_staff_name')
-        .or('kitchen_late.eq.true,shipper_late.eq.true'),
+        .or('kitchen_late.eq.true,shipper_late.eq.true')
+        .order('order_id', { ascending: true })),
     ]);
     if (ds.error || tre.error) return listOrdersV2Cu();
     const tenTre = new Map();
