@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 
 // Nút bật / tắt quyền "Bán tại quầy" của 1 nhân viên — bấm là lưu ngay, không cần nút Lưu hồ sơ.
-// Chỉ hiện với Giám đốc; database cũng tự kiểm lại (RPC pos_bat_ban_hang, migration 202612261000).
+// Chỉ hiện với Giám đốc chính; database cũng tự kiểm lại (RPC pos_bat_ban_hang, migration 202612261000).
 export default function NutBanHang({ hoSo, dangBat, onDoi }) {
   const [dangLuu, setDangLuu] = useState(false);
   const [tin, setTin] = useState(null); // { loi: boolean, chu: string }

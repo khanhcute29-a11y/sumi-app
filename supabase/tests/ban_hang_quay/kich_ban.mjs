@@ -917,5 +917,18 @@ if (process.env.SQL_NUT_BAN) {
   await ok('Tắt rồi vẫn kết ca được',async()=>(await v(`select public.pos_ket_ca('${caM.id}',0,null,null,'[]'::jsonb)`)).status,'closed');
   await chan('Kết ca xong không vào ca mới được',vao,'đang tắt quyền bán hàng');
   await as(''); await ok('Có nhật ký 1 lần bật, 1 lần tắt',()=>v(`select count(*)::int from pos_audit_log where action in ('bat_ban_hang','tat_ban_hang') and ref='${M}'`),2);
+  if (process.env.SQL_NUT_BAN_2) {
+    const GD2='00000000-0000-0000-0000-0000000000f4';
+    await db.exec(`alter table profiles add column if not exists created_at timestamptz default now(); update profiles set created_at='2026-08-05' where id='${GD}';
+      insert into profiles(id,full_name,role,extra_roles,approved,active,created_at) values ('${GD2}','Giám đốc khác','owner','{}',true,true,'2026-08-09')`);
+    await as(GD2); await ok('Trước 261010: owner khác còn bật được',async()=>(await bat(M,true)).bat,true);
+    await as(''); for (let i=0;i<2;i++) await db.exec(fs.readFileSync(process.env.SQL_NUT_BAN_2,'utf8'));
+    await ok('Đúng 1 người được giao = owner lập đầu tiên',()=>v(`select string_agg(profile_id::text,',') from pos_nguoi_bat_ban`),GD);
+    await as(GD2); await chan('Owner khác không tắt được nữa',()=>bat(M,false),'Chỉ Giám đốc');
+    await chan('Owner khác không sửa thẳng cờ được',()=>q(`update feature_flags set allowed_profile_ids='{}' where key='pos_ban_hang_that'`),'Chỉ Giám đốc');
+    await ok('Owner khác không thấy nút',()=>v(`select public.pos_duoc_bat_ban()`),false);
+    await db.exec('set role authenticated'); await chan('Không đọc / tự thêm mình vào bảng được',()=>q(`insert into pos_nguoi_bat_ban(profile_id) values ('${GD2}')`),'permission'); await db.exec('reset role');
+    await as(GD); await ok('Giám đốc chính thấy nút + tắt được',async()=>[await v(`select public.pos_duoc_bat_ban()`),(await bat(M,false)).bat,await co(M)],[true,false,false]);
+  }
 }
 console.log(`\n${dem-loi}/${dem} đạt`); process.exit(loi?1:0);

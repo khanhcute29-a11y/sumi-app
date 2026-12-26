@@ -497,7 +497,7 @@ function StaffRow({ s, isOwner, isMe, canDeactivate, canResetPassword, danhSachC
                 </div>
               )}
 
-              {/* dsBanHang chỉ có khi người xem là Giám đốc (vai trò chính owner) */}
+              {/* dsBanHang chỉ có khi người xem được quyền bật/tắt (Giám đốc chính) */}
               {dsBanHang && <NutBanHang hoSo={s} dangBat={dsBanHang.has(s.id)} onDoi={onDoiBanHang} />}
 
               {/* Nút lưu 1 chạm duy nhất */}
@@ -644,16 +644,21 @@ export default function StaffScreen() {
   }, []);
 
   const isOwner = hasRole(me, 'owner');
-  // Quyền bán tại quầy: chỉ vai trò CHÍNH là owner (không tính kiêm nhiệm) — khớp đúng điều kiện trong database.
-  const laChu = me?.role === 'owner';
-  const [dsBanHang, setDsBanHang] = useState(null); // Set id được bán; null = không phải Giám đốc / chưa tải được
+  // Quyền bán tại quầy: chỉ 1 tài khoản Giám đốc chính bật / tắt được — hỏi database
+  // (migration 202612261010), không tự đoán theo vai trò vì có nhiều tài khoản owner.
+  const laOwner = me?.role === 'owner';
+  const [dsBanHang, setDsBanHang] = useState(null); // Set id được bán; null = không được bật/tắt hoặc chưa tải được
   useEffect(() => {
-    if (!laChu) { setDsBanHang(null); return undefined; }
+    if (!laOwner) { setDsBanHang(null); return undefined; }
     let huy = false;
-    supabase.from('feature_flags').select('allowed_profile_ids').eq('key', 'pos_ban_hang_that').maybeSingle()
-      .then(({ data }) => { if (!huy && data) setDsBanHang(new Set(data.allowed_profile_ids || [])); });
+    (async () => {
+      const { data: duoc } = await supabase.rpc('pos_duoc_bat_ban');
+      if (duoc !== true || huy) return;
+      const { data } = await supabase.from('feature_flags').select('allowed_profile_ids').eq('key', 'pos_ban_hang_that').maybeSingle();
+      if (!huy && data) setDsBanHang(new Set(data.allowed_profile_ids || []));
+    })().catch(() => {});
     return () => { huy = true; };
-  }, [laChu]);
+  }, [laOwner]);
   const doiBanHang = (id, bat) => setDsBanHang((cu) => {
     const moi = new Set(cu);
     if (bat) moi.add(id); else moi.delete(id);
