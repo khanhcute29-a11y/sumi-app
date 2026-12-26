@@ -26,3 +26,6 @@ Chỉ ĐỌC sản phẩm + khách thật (60 món, 50 khách) để có dữ li
    `const m = await import('/.thu-that/harness.jsx'); await m.chay({ vaiTro: 'sale' }); m.troGiup();`
    (`vaiTro`: `sale` = nhân viên, `admin` = quản lý, `owner` = giám đốc). `window.__q(sql)` đọc PGlite;
    `window.__la(uid, sql)` chạy 1 câu dưới tên người khác (VD quản lý `…0a2` bấm duyệt).
+
+Thử thêm nút bật / tắt quyền bán từng nhân viên: đặt biến `SQL_NUT_BAN=<repo>/supabase/migrations/202612261000_ban_hang_quay_nut_bat_tat_nhan_vien.sql`
+trước lệnh `node` ở trên (đừng đưa file này vào danh sách tham số — nó chạy cuối vì từ đó database chặn người chưa bật).

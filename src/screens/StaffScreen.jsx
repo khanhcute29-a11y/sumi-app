@@ -9,6 +9,7 @@ import { boPhanCuaHoSo, chuanHoaCa, caCuaBoPhan, TEN_BO_PHAN } from '../lib/cham
 import { supabase } from '../lib/supabaseClient';
 import ResetPasswordModal from '../components/staff/ResetPasswordModal';
 import GioLamRiengPanel from '../components/staff/GioLamRiengPanel';
+import NutBanHang from '../components/staff/NutBanHang';
 
 const STATION_OPTIONS = [
   { value: '', label: 'Chưa gán khâu (Mặc định / Không thuộc bếp)' },
@@ -147,7 +148,7 @@ function SuaQuyDinhCaPanel({ caRowsBoPhan, onSaved, onClose }) {
   );
 }
 
-function StaffRow({ s, isOwner, isMe, canDeactivate, canResetPassword, danhSachCa, onSavePermissions, onDeactivate, onDelete, expanded, onToggle }) {
+function StaffRow({ s, isOwner, isMe, canDeactivate, canResetPassword, danhSachCa, onSavePermissions, onDeactivate, onDelete, expanded, onToggle, dsBanHang, onDoiBanHang }) {
   const [showResetPassword, setShowResetPassword] = useState(false);
   const staffMeta = getRoleMeta(s.role, s.station);
   const perm = ROLE_PERMISSIONS.find((p) => p.role === s.role);
@@ -351,6 +352,7 @@ function StaffRow({ s, isOwner, isMe, canDeactivate, canResetPassword, danhSachC
             🏫 Đã ẩn đơn Trường học khỏi tài khoản này
           </div>
         )}
+        {dsBanHang?.has(s.id) && <div style={{ color: '#087f5b', fontWeight: 700 }}>🛒 Đang được bán hàng tại quầy</div>}
       </div>
 
       {expanded && (
@@ -494,6 +496,9 @@ function StaffRow({ s, isOwner, isMe, canDeactivate, canResetPassword, danhSachC
                   </label>
                 </div>
               )}
+
+              {/* dsBanHang chỉ có khi người xem là Giám đốc (vai trò chính owner) */}
+              {dsBanHang && <NutBanHang hoSo={s} dangBat={dsBanHang.has(s.id)} onDoi={onDoiBanHang} />}
 
               {/* Nút lưu 1 chạm duy nhất */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
@@ -639,6 +644,21 @@ export default function StaffScreen() {
   }, []);
 
   const isOwner = hasRole(me, 'owner');
+  // Quyền bán tại quầy: chỉ vai trò CHÍNH là owner (không tính kiêm nhiệm) — khớp đúng điều kiện trong database.
+  const laChu = me?.role === 'owner';
+  const [dsBanHang, setDsBanHang] = useState(null); // Set id được bán; null = không phải Giám đốc / chưa tải được
+  useEffect(() => {
+    if (!laChu) { setDsBanHang(null); return undefined; }
+    let huy = false;
+    supabase.from('feature_flags').select('allowed_profile_ids').eq('key', 'pos_ban_hang_that').maybeSingle()
+      .then(({ data }) => { if (!huy && data) setDsBanHang(new Set(data.allowed_profile_ids || [])); });
+    return () => { huy = true; };
+  }, [laChu]);
+  const doiBanHang = (id, bat) => setDsBanHang((cu) => {
+    const moi = new Set(cu);
+    if (bat) moi.add(id); else moi.delete(id);
+    return moi;
+  });
   const canDeactivate = hasAnyRole(me, ['owner', 'admin']);
   // "Cấp lại mật khẩu" — rộng hơn canDeactivate: cho cả Bếp trưởng/Phó GĐ
   // xưởng, nhưng CHỈ với nhân sự CÙNG station với họ (khớp đúng phạm vi
@@ -761,6 +781,8 @@ export default function StaffScreen() {
                         onSavePermissions={handleSavePermissions}
                         onDeactivate={handleDeactivate}
                         onDelete={handleDeleteAccount}
+                        dsBanHang={dsBanHang}
+                        onDoiBanHang={doiBanHang}
                         expanded={expandedId === s.id}
                         onToggle={() => setExpandedId(expandedId === s.id ? null : s.id)}
                       />

@@ -890,4 +890,32 @@ if (process.argv.some((x)=>x.includes('khung_gio_ca'))) {
   await q(`select public.pos_luu_khung_ca('[{"ten":"Ca 1","tu":"05:30","den":"13:30"},{"ten":"Ca 2","tu":"13:30","den":"21:30"}]'::jsonb)`);
   await as(NV);
 }
+// ── 202612261000: nút bật / tắt quyền bán từng nhân viên (chạy cuối vì từ đây database chặn người chưa bật) ──
+if (process.env.SQL_NUT_BAN) {
+  await as(GD);
+  await q(`insert into feature_flags(key,enabled,description,rollout_percentage,allowed_profile_ids) values ('pos_ban_hang_that',true,'x',0,'{${NV}}') on conflict (key) do update set enabled=true,rollout_percentage=0,allowed_profile_ids='{${NV}}'`);
+  await db.exec(fs.readFileSync(process.env.SQL_NUT_BAN,'utf8')); await db.exec(fs.readFileSync(process.env.SQL_NUT_BAN,'utf8'));
+  const M='00000000-0000-0000-0000-0000000000f1', GDP='00000000-0000-0000-0000-0000000000f2', KHOA='00000000-0000-0000-0000-0000000000f3', Q1='Quốc Lộ 13';
+  await q(`insert into profiles(id,full_name,role,extra_roles,approved,active) values ('${M}','Người mới','sale','{}',true,true),('${GDP}','Kiêm nhiệm GĐ','admin','{owner}',true,true),('${KHOA}','Đã khoá','sale','{}',true,false)`);
+  await q(`insert into shift_logs(staff_id,work_date,branch,type,checkin_time) values ('${M}',(now() at time zone 'Asia/Ho_Chi_Minh')::date,'${Q1}','checkin',now()-interval '1 minute')`);
+  await q(`update pos_shifts set status='closed', closed_at=now() where status='open'`);
+  const bat=(u,b)=>v(`select public.pos_bat_ban_hang('${u}',${b})`);
+  const co=(u)=>v(`select '${u}'=any(allowed_profile_ids) from feature_flags where key='pos_ban_hang_that'`);
+  const vao=()=>v(`select public.pos_vao_ca_v2('${Q1}',null,'k.jpg',null)`);
+  const anh=()=>`a-${id()}.jpg`;
+  for (const [t,u] of [['Nhân viên',NV],['Quản lý (admin)',QL],['Người kiêm nhiệm owner',GDP]]) { await as(u); await chan(`${t} không bật được`,()=>bat(M,true),'Chỉ Giám đốc'); await chan(`${t} không sửa thẳng cờ được`,()=>q(`update feature_flags set allowed_profile_ids='{${M}}' where key='pos_ban_hang_that'`),'Chỉ Giám đốc'); }
+  await as(QL); await chan('Quản lý không xoá cờ được',()=>q(`delete from feature_flags where key='pos_ban_hang_that'`),'Chỉ Giám đốc');
+  await ok('Quản lý vẫn sửa được cờ khác',async()=>{await q(`insert into feature_flags(key,description) values ('co_khac','x')`); return true;},true);
+  await as(M); await chan('Chưa bật → không vào ca được',vao,'đang tắt quyền bán hàng');
+  await as(GD); await chan('Không bật cho tài khoản đã khoá',()=>bat(KHOA,true),'đã khoá');
+  await ok('Giám đốc bật',async()=>{await bat(M,true); await bat(M,true); return [await co(M),await co(NV),await v(`select cardinality(allowed_profile_ids) from feature_flags where key='pos_ban_hang_that'`)];},[true,true,2]);
+  await as(M); const caM=await vao(); await ok('Bật rồi vào ca được',()=>caM.status,'open');
+  await ok('Bật rồi bán được',async()=>!!(await ban({store:Q1,photo_url:anh()})).code,true);
+  await as(GD); await ok('Tắt lúc đang mở ca → báo ca đang mở',async()=>{const r=await bat(M,false); return [r.bat,r.ca_dang_mo===caM.code,r.quay,await co(M),await co(NV)];},[false,true,Q1,false,true]);
+  await as(M); await chan('Tắt rồi không ra hoá đơn mới',()=>ban({store:Q1,photo_url:anh()}),'đang tắt quyền bán hàng');
+  await ok('Hoá đơn bán lúc mất mạng vẫn gửi được',async()=>!!(await ban({store:Q1,photo_url:anh(),offline:true,client_created_at:new Date().toISOString()})).code,true);
+  await ok('Tắt rồi vẫn kết ca được',async()=>(await v(`select public.pos_ket_ca('${caM.id}',0,null,null,'[]'::jsonb)`)).status,'closed');
+  await chan('Kết ca xong không vào ca mới được',vao,'đang tắt quyền bán hàng');
+  await as(''); await ok('Có nhật ký 1 lần bật, 1 lần tắt',()=>v(`select count(*)::int from pos_audit_log where action in ('bat_ban_hang','tat_ban_hang') and ref='${M}'`),2);
+}
 console.log(`\n${dem-loi}/${dem} đạt`); process.exit(loi?1:0);

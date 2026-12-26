@@ -1215,7 +1215,7 @@ export default function BanHangQuay() {
         <ViecCho viec={viec} cap={that.cap} laKT={laKT} onDong={() => setHop(null)}
           onTaiLai={async () => { const v = await taiViecCho(that.cap, laKT).catch(() => null); if (v) setViec(v); napThat(); }} />
       )}
-      {chuaBatThat && <div className="bhq-chua-bat" role="alert"><b>Tài khoản này CHƯA được bật bán thật.</b> Bán hàng, thêm hàng, vào ca ở đây đều KHÔNG được lưu — báo quản lý bật cho bạn rồi tắt app mở lại.</div>}
+      {chuaBatThat && <div className="bhq-chua-bat" role="alert"><b>Tài khoản này CHƯA được bật bán thật.</b> Bán hàng, thêm hàng, vào ca ở đây đều KHÔNG được lưu — báo Giám đốc bật cho bạn (Nhân Viên → tên bạn → Bán hàng tại quầy) rồi tắt app mở lại.</div>}
       {hop?.loai === 'chi_ket' && that && caMo && <ChiKet caMo={caMo} laQl={quanLy} uid={that.uid} onDong={() => setHop(null)} onXong={(m) => nhan(m)} />}
       {hop?.loai === 'thiet_lap_quay' && that && <ThietLapQuay chiNhanh={chiNhanh} caiDat={cd} matHang={matHang} bangGia={bangGia} hanDung={hanDung} onLuu={() => napThat()} onDong={() => setHop(null)} />}
       {hop?.loai === 'dat_coc' && that && (

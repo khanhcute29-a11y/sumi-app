@@ -89,7 +89,13 @@ export async function kiemTraThat() {
   const { data: co } = await supabase.from('feature_flags').select('enabled,rollout_percentage,allowed_profile_ids').eq('key', 'pos_ban_hang_that').maybeSingle();
   if (!co) return { bat: false, lyDo: 'chưa chạy SQL bán hàng thật' };
   const bat = co.enabled && (co.rollout_percentage === 100 || (co.allowed_profile_ids || []).includes(uid));
-  if (!bat) return { bat: false, lyDo: 'cờ pos_ban_hang_that đang tắt' };
+  if (!bat) {
+    // Vừa bị tắt quyền mà còn ca đang mở / hoá đơn mất mạng chưa gửi → vẫn vào được để kết ca, gửi nốt.
+    // Bán mới và vào ca mới thì database chặn (migration 202612261000).
+    const { data: ca } = await supabase.from('pos_shifts').select('id').eq('opened_by', uid).eq('status', 'open').limit(1);
+    const cho = ca?.length ? [] : await dsCho().catch(() => []);
+    if (!co.enabled || (!ca?.length && !cho.length)) return { bat: false, lyDo: 'cờ pos_ban_hang_that đang tắt' };
+  }
   const cap = await goi('pos_cap_do');
   if (!cap) return { bat: false, lyDo: 'tài khoản chưa được duyệt' };
   return { bat: true, cap, uid };
