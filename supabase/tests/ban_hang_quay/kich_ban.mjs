@@ -931,4 +931,24 @@ if (process.env.SQL_NUT_BAN) {
     await as(GD); await ok('Giám đốc chính thấy nút + tắt được',async()=>[await v(`select public.pos_duoc_bat_ban()`),(await bat(M,false)).bat,await co(M)],[true,false,false]);
   }
 }
+if (process.env.SQL_KHOA_QUAY) {
+  const Q='Quốc Lộ 13', V='Vĩnh Phú 41';
+  await as(''); for (let i=0;i<2;i++) await db.exec(fs.readFileSync(process.env.SQL_KHOA_QUAY,'utf8'));
+  await db.exec(`update feature_flags set enabled=true, rollout_percentage=100 where key='pos_ban_hang_that'; update pos_shifts set status='closed', closed_at=now() where status='open'`);
+  const phieu=(o)=>v(`select public.pos_luu_phieu('${JSON.stringify({id:id(),reason:'thử',photo_url:'x.jpg',lines:[{product_id:P1,name:'Bánh bò',qty:1}],...o})}')`);
+  const vaoCa=(s)=>v(`select public.pos_vao_ca('${s}',0,'ket.jpg')`);
+  await as(GD); await ok('App biết quầy đang đóng',()=>v(`select array_to_string(public.pos_quay_dang_dong(),',')`),Q);
+  await chan('Quầy đóng: không vào ca',()=>vaoCa(Q),'đang đóng cửa');
+  await chan('Quầy đóng: bếp không giao tới',()=>phieu({type:'bep_giao',store:Q}),'đang đóng cửa');
+  await chan('Quầy đóng: không luân chuyển tới',()=>phieu({type:'noi_bo',store:V,loai_xuat:'Luân chuyển cửa hàng',to_store:Q}),'đang đóng cửa');
+  await ok('Quầy đóng: vẫn kiểm kho được',async()=>(await phieu({type:'kiem_kho',store:Q})).status,'xong');
+  await ok('Quầy khác vào ca bình thường',async()=>(await vaoCa(V)).status,'open');
+  await ok('Quầy khác bán bình thường',async()=>!!(await ban({store:V,photo_url:`k-${id()}.jpg`})).code,true);
+  await as(''); await db.exec(`update pos_settings set dong_cua=false where store_location='${Q}'; update pos_shifts set status='closed', closed_at=now() where status='open'`);
+  await as(GD); const c=await vaoCa(Q); await ok('Mở lại → vào ca được',()=>c.status,'open');
+  await as(''); await db.exec(`update pos_settings set dong_cua=true where store_location='${Q}'`);
+  await as(GD); await chan('Khoá lúc còn ca: không ra hoá đơn mới',()=>ban({store:Q,photo_url:`k-${id()}.jpg`}),'đang đóng cửa');
+  await ok('Hoá đơn bán lúc mất mạng vẫn gửi được',async()=>!!(await ban({store:Q,photo_url:`k-${id()}.jpg`,offline:true,client_created_at:new Date().toISOString()})).code,true);
+  await ok('Vẫn kết ca được',async()=>(await v(`select public.pos_ket_ca('${c.id}',0,null,null,'[]'::jsonb)`)).status,'closed');
+}
 console.log(`\n${dem-loi}/${dem} đạt`); process.exit(loi?1:0);

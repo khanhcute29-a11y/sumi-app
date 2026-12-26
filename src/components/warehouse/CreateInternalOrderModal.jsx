@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import { uploadFile } from '../../lib/queries';
+import { useQuayDong, boQuayDong } from '../../lib/quayDong';
 import { fetchStockAvailableFor, createInternalOrder, createInternalOrderFromStock } from '../../lib/internalOrders';
 
 // Tạo Đơn Hàng Nội Bộ (Phase 1) — bánh lên kệ, không có khách hàng.
@@ -26,6 +27,7 @@ function emptyItem() { return { name: '', size: '', quantity: '', price: '', pho
 
 export default function CreateInternalOrderModal({ onClose, onCreated }) {
   const { profile } = useAuth();
+  useQuayDong();
   const [orderType, setOrderType] = useState('bakery');
   const [targetStore, setTargetStore] = useState(STORES[0]);
   const [requiredAt, setRequiredAt] = useState(nowLocal());
@@ -141,7 +143,7 @@ export default function CreateInternalOrderModal({ onClose, onCreated }) {
             <div>
               <label style={{ display: 'block', fontWeight: 900, marginBottom: 6 }}>Cửa hàng đích</label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                {STORES.map((s) => (
+                {boQuayDong(STORES).map((s) => (
                   <button key={s} type="button" onClick={() => setTargetStore(s)} style={{
                     minHeight: 46, borderRadius: 14, border: targetStore === s ? '2px solid #f05c2b' : '1px solid #e2cdb6',
                     background: targetStore === s ? '#fff1e8' : '#fff', fontWeight: 800, fontSize: 13, cursor: 'pointer',

@@ -30,3 +30,4 @@ Chỉ ĐỌC sản phẩm + khách thật (60 món, 50 khách) để có dữ li
 Thử thêm nút bật / tắt quyền bán từng nhân viên: đặt biến `SQL_NUT_BAN=<repo>/supabase/migrations/202612261000_ban_hang_quay_nut_bat_tat_nhan_vien.sql`
 trước lệnh `node` ở trên (đừng đưa file này vào danh sách tham số — nó chạy cuối vì từ đó database chặn người chưa bật).
 Thêm `SQL_NUT_BAN_2=<repo>/supabase/migrations/202612261010_ban_hang_quay_chi_1_nguoi_bat_tat.sql` để thử phần chỉ 1 Giám đốc chính được bật / tắt.
+Thêm `SQL_KHOA_QUAY=<repo>/supabase/migrations/202612261020_khoa_chi_nhanh_dang_dong.sql` để thử khoá chi nhánh đang đóng cửa.

@@ -11,6 +11,7 @@ import {
 // Rời máy bán hàng, quay về trang chủ app Sumi (nút "Bán tại quầy" ở màn Hôm nay mở vào đây).
 const veApp = () => { window.location.href = '/'; };
 import { supabase } from '../../../lib/supabaseClient';
+import { useQuayDong, boQuayDong, quayDangDong } from '../../../lib/quayDong';
 import {
   CHI_NHANH, DANH_MUC, THU_KHAC_GOI_Y, LOAI_PHIEU, LY_DO_HUY, LY_DO_HUY_HD, LOAI_NOI_BO, LUAN_CHUYEN,
   taoMatHang, nhomCo, tenNhomHang, tonGia, tienDong, tinhHoaDon, tinhThanhToan, duaCua, tongChia, PT_CHIA, tinhKetCa, apPhieuKho, tinhCongNo, baoCaoNgay, khop, locXep, docSoTien, kmApDuoc,
@@ -113,6 +114,11 @@ export default function BanHangQuay() {
   // Nhớ quầy theo từng máy (mỗi quầy thường dùng máy riêng) — mở app lần sau vẫn đúng quầy, không nhảy về Vĩnh Phú 42.
   const [chiNhanh, setChiNhanh] = useState(() => { const c = docLuu('bhq-chi-nhanh', ''); return CHI_NHANH.includes(c) ? c : CHI_NHANH[0]; });
   useEffect(() => { ghiLuu('bhq-chi-nhanh', chiNhanh); }, [chiNhanh]);
+  // Quầy đang đóng cửa: không cho chọn để bán; máy đang nhớ quầy đó thì chuyển sang quầy đang mở.
+  // Số liệu cũ của quầy đóng vẫn xem được ở ô "Xem quầy".
+  const quayDong = useQuayDong();
+  const quayMo = boQuayDong(CHI_NHANH);
+  useEffect(() => { if (quayDangDong(chiNhanh) && quayMo.length) setChiNhanh(quayMo[0]); }, [quayDong, chiNhanh]); // eslint-disable-line react-hooks/exhaustive-deps
   // Xem quầy khác (chỉ xem): danh sách hoá đơn / phiếu kho / hàng hoá lọc theo quầy chọn ở đây,
   // KHÔNG đổi quầy đang bán. Đổi quầy đang bán thì quay về xem quầy mình.
   const [cnXemChon, setCnXem] = useState(null);
@@ -1048,7 +1054,7 @@ export default function BanHangQuay() {
             {mucThat.map(([k, l, Ic]) => <button key={k} type="button" onClick={() => moMucThat(k)}><Ic size={18} /> {l}</button>)}
             <hr />
             <label className="kv-menu-cn">Chi nhánh
-              <select value={chiNhanh} onChange={(e) => { setChiNhanh(e.target.value); setTrang(0); }}>{CHI_NHANH.map((c) => <option key={c}>{c}</option>)}</select>
+              <select value={chiNhanh} onChange={(e) => { setChiNhanh(e.target.value); setTrang(0); }}>{quayMo.map((c) => <option key={c}>{c}</option>)}</select>
             </label>
             <button type="button" onClick={() => moHop({ loai: 'thiet_lap_in' })}><Printer size={18} /> Thiết lập in</button>
             {!dienThoai && <button type="button" onClick={() => moHop({ loai: 'phim_tat' })}><EllipsisVertical size={18} /> Phím tắt</button>}
@@ -1189,7 +1195,7 @@ export default function BanHangQuay() {
       )}
 
       {(caNguoiKhac || caCuCuaToi) && manHinh === 'ban' && !hop && !form && (
-        <NhanCa chiNhanh={chiNhanh} dsQuay={CHI_NHANH} onDoiChiNhanh={setChiNhanh} caMo={caMo} cuaToi={caCuCuaToi} nguoi={nguoi}
+        <NhanCa chiNhanh={chiNhanh} dsQuay={quayMo} onDoiChiNhanh={setChiNhanh} caMo={caMo} cuaToi={caCuCuaToi} nguoi={nguoi}
           onVeApp={veApp} onDong={() => moManHinh('ls')} onTaiLai={() => napThat()} onKetCa={() => setHop({ loai: 'ket_ca' })}
           onNhan={(row) => {
             setCaMoDs((x) => ({ ...x, [chiNhanh]: row }));
@@ -1200,7 +1206,7 @@ export default function BanHangQuay() {
       {hop?.loai === 'doanh_so_nv' && that && <DoanhSoNv dsCuaHang={CHI_NHANH} duocLoai={quanLy} onDong={() => setHop(null)} />}
       {hop?.loai === 'xep_hang' && that && <XepHang onDong={() => setHop(null)} />}
       {that && !caMo && manHinh === 'ban' && !hop && !form && !banKhongCa && (
-        <MoCa chiNhanh={chiNhanh} dsQuay={CHI_NHANH} onDoiChiNhanh={setChiNhanh} nguoi={nguoi} onVeApp={veApp} onDong={() => moManHinh('ls')} onTaiLai={() => napThat()}
+        <MoCa chiNhanh={chiNhanh} dsQuay={quayMo} onDoiChiNhanh={setChiNhanh} nguoi={nguoi} onVeApp={veApp} onDong={() => moManHinh('ls')} onTaiLai={() => napThat()}
           onMo={(row) => { setCaMoDs((x) => ({ ...x, [chiNhanh]: row })); nhan(`Đã vào ca ${row.code} · đầu ca ${so(row.opening_cash)}`); }} />
       )}
       {hop?.loai === 'xin_duyet' && (
@@ -2316,7 +2322,7 @@ function XemQuay({ chiNhanh, cnXem, onDoi }) {
       <span>Xem</span>
       {[...CHI_NHANH, 'tat_ca'].map((cn) => (
         <button key={cn} type="button" className={cnXem === cn ? 'on' : ''} aria-pressed={cnXem === cn} onClick={() => onDoi(cn)}>
-          {cn === 'tat_ca' ? 'Tất cả quầy' : cn}{cn === chiNhanh ? ' · quầy mình' : ''}
+          {cn === 'tat_ca' ? 'Tất cả quầy' : cn}{cn === chiNhanh ? ' · quầy mình' : quayDangDong(cn) ? ' · đang đóng' : ''}
         </button>
       ))}
       {cnXem !== chiNhanh && <small>Chỉ xem · bán hàng vẫn ở {chiNhanh}</small>}
@@ -2611,7 +2617,7 @@ function FormPhieu({ loai, phieuCu, matHang, ton, chiNhanh, nguoi, soPhieu, ganD
   };
   const luanChuyen = loai === 'noibo' && loaiXuat === LUAN_CHUYEN;
   const [denChon, setDenChon] = useState(phieuCu?.denCN || '');
-  const cnKhac = CHI_NHANH.filter((c) => c !== chiNhanh);
+  const cnKhac = boQuayDong(CHI_NHANH).filter((c) => c !== chiNhanh);
   // Luân chuyển chạy thật: bắt chọn cửa hàng nhận (không tự lấy cửa hàng đầu tiên — chuyển nhầm là lệch tồn 2 bên).
   const denCN = loai === 'chuyen' || (luanChuyen && !that) ? (cnKhac.includes(denChon) ? denChon : cnKhac[0]) : luanChuyen && cnKhac.includes(denChon) ? denChon : null;
   const ma = phieuCu?.ma || `${LOAI_PHIEU[loai].tienTo}${String(soPhieu).padStart(6, '0')}`;
@@ -3407,7 +3413,7 @@ function NhieuHon({ congNo, chiNhanh, setChiNhanh, onMo, onHop, laGD, laChu, xem
     <main className="kvm-them kvm-trang-ql">
       <section className="kvm-the kvm-cua-hang">
         <div className="dau"><span className="logo">S</span><div><b>Sumi Bakery</b>
-          <label className="cn"><select value={chiNhanh} onChange={(e) => setChiNhanh(e.target.value)} aria-label="Chi nhánh">{CHI_NHANH.map((c) => <option key={c}>{c}</option>)}</select><ChevronDown size={15} /></label></div></div>
+          <label className="cn"><select value={chiNhanh} onChange={(e) => setChiNhanh(e.target.value)} aria-label="Chi nhánh">{boQuayDong(CHI_NHANH).map((c) => <option key={c}>{c}</option>)}</select><ChevronDown size={15} /></label></div></div>
         <button type="button" className="kvm-dong-mo" onClick={() => onHop({ loai: 'thiet_lap_in' })}><span>Thiết lập máy in</span><ChevronRight size={18} className="mui" /></button>
         {laChu && (
           <button type="button" className="kvm-dong-mo" onClick={() => setXemNV((v) => !v)}>

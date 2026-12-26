@@ -11,6 +11,7 @@ import { fetchCustomers } from '../lib/queries';
 import { CAKE_BASES, CAKE_FILLINGS, baseSurcharge } from '../lib/cakePricing';
 import { broadcastEvent, BroadcastEvents, notifyOtherTabs } from '../lib/realtimeSync';
 import { showToast } from '../lib/toast';
+import { useQuayDong, boQuayDong, quayDangDong } from '../lib/quayDong';
 
 const PAYMENT_METHODS = [{ value: 'cod', label: 'COD (thu khi giao)' }, { value: 'bank_transfer', label: 'Chuyển khoản' }, { value: 'cash', label: 'Tiền mặt' }];
 
@@ -133,7 +134,9 @@ export default function CreateOrderV2Modal({onClose,onCreated,embedded=false,res
  // hưởng cách chia kho/bếp — việc đó đã tự động theo category sản phẩm
  // (xem branchForCategory trong cakePricing.js), không nên có 2 nguồn quyết
  // trùng nhau kẻo đá nhau.
- const [viTriXuong,setViTriXuong]=useState('Quốc Lộ 13'); const [viTriKhac,setViTriKhac]=useState('');
+ useQuayDong();const [viTriXuongChon,setViTriXuong]=useState('Quốc Lộ 13');
+ // Chi nhánh đang đóng (kể cả nằm trong đơn nháp cũ) thì tự về Vĩnh Phú 42.
+ const viTriXuong=quayDangDong(viTriXuongChon)?'Vĩnh Phú 42':viTriXuongChon; const [viTriKhac,setViTriKhac]=useState('');
  const [items,setItems]=useState([]); const [photos,setPhotos]=useState([]); const [saving,setSaving]=useState(false); const [error,setError]=useState('');
  // LỖI THẬT đã vá (quét codebase 06/09/2026): trước đây gọi
  // URL.createObjectURL(file) NGAY TRONG .map() lúc render — modal này có rất
@@ -669,7 +672,7 @@ export default function CreateOrderV2Modal({onClose,onCreated,embedded=false,res
     <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8,marginTop:12}}><button onClick={()=>setFulfillment('delivery')} style={{...fieldStyle,fontWeight:900,border:fulfillment==='delivery'?'3px solid #138a53':fieldStyle.border,background:fulfillment==='delivery'?'#e6f6ed':'#fff',color:fulfillment==='delivery'?'#09663d':'#2d1c10'}}>🛵 Giao tận nơi</button><button onClick={()=>setFulfillment('pickup')} style={{...fieldStyle,fontWeight:900,border:fulfillment==='pickup'?'3px solid #138a53':fieldStyle.border,background:fulfillment==='pickup'?'#e6f6ed':'#fff',color:fulfillment==='pickup'?'#09663d':'#2d1c10'}}>🏬 Nhận tại quầy</button></div>
     <label style={{display:'block',marginTop:10,fontWeight:800}}>Vị trí xưởng xuất đơn</label>
     <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:8,marginTop:6}}>
-     {['Quốc Lộ 13','Vĩnh Phú 42','Chọn khác'].map(x=><button type="button" key={x} onClick={()=>setViTriXuong(x)} style={{...fieldStyle,fontSize:13,fontWeight:800,border:viTriXuong===x?'3px solid #138a53':fieldStyle.border,background:viTriXuong===x?'#e6f6ed':'#fff',color:viTriXuong===x?'#09663d':'#2d1c10'}}>{x}</button>)}
+     {boQuayDong(['Quốc Lộ 13','Vĩnh Phú 42','Chọn khác']).map(x=><button type="button" key={x} onClick={()=>setViTriXuong(x)} style={{...fieldStyle,fontSize:13,fontWeight:800,border:viTriXuong===x?'3px solid #138a53':fieldStyle.border,background:viTriXuong===x?'#e6f6ed':'#fff',color:viTriXuong===x?'#09663d':'#2d1c10'}}>{x}</button>)}
     </div>
     {viTriXuong==='Chọn khác'&&<input style={{...fieldStyle,marginTop:8}} placeholder="Nhập vị trí khác (VD: Xưởng 41)" value={viTriKhac} onChange={e=>setViTriKhac(e.target.value)}/>}
     {fulfillment==='delivery'&&<div style={{display:'grid',gridTemplateColumns:hasShipFee==='yes'?'1fr 1fr':'1fr',gap:8,marginTop:10}}>

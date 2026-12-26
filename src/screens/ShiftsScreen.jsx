@@ -25,6 +25,7 @@ import { timLanVaoQuenChamRa, kiemTraGioRa, kiemTraCaMoi, caGanNhat, hienGioNgay
 import ChamCongNhanVien from '../components/shifts/ChamCongNhanVien';
 import ChamCongQuanLy from '../components/shifts/ChamCongQuanLy';
 import ChamCongV2 from '../components/shifts/v2/ChamCongV2';
+import { useQuayDong, boQuayDong, quayDangDong } from '../lib/quayDong';
 import '../styles/cham-cong.css';
 
 // Giao diện Chấm Công V2 (dựng theo mockup time-attendance-v2.html).
@@ -100,7 +101,9 @@ function CheckinModal({ staffName, staffId, defaultBranch, danhSachCa = [], boPh
   // phận, và đây cũng chỉ là chữ hiển thị (xem ShiftTodayCard.jsx), không ảnh
   // hưởng gì tới cách tính đi muộn — chuyện đó database tự quyết qua trigger.
   const [shiftLabel] = useState(() => TEN_BO_PHAN[boPhan] || 'Ca làm việc');
-  const [branch, setBranch] = useState(defaultBranch || BRANCHES[0]);
+  useQuayDong(); // chi nhánh đang đóng cửa thì không cho chọn lúc vào ca
+  const [branchChon, setBranch] = useState(defaultBranch || BRANCHES[0]);
+  const branch = quayDangDong(branchChon) ? boQuayDong(BRANCHES)[0] || branchChon : branchChon;
   const [photoUrl, setPhotoUrl] = useState('');
   const [gpsCoords, setGpsCoords] = useState(null);
   const [gpsAccuracy, setGpsAccuracy] = useState(null);
@@ -217,7 +220,7 @@ function CheckinModal({ staffName, staffId, defaultBranch, danhSachCa = [], boPh
             quyết qua trigger — không phụ thuộc gì vào ô đã bỏ này. */}
         <div>
           <label style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 8 }}>Chi nhánh</label>
-          <Select value={branch} onChange={(e) => setBranch(e.target.value)} options={BRANCHES.map(b => ({ value: b, label: b }))} style={{ fontSize: 13 }} />
+          <Select value={branch} onChange={(e) => setBranch(e.target.value)} options={boQuayDong(BRANCHES).map(b => ({ value: b, label: b }))} style={{ fontSize: 13 }} />
         </div>
 
         {/* Photo Capture - Required */}

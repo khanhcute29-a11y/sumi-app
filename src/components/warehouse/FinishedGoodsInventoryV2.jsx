@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useQuayDong, boQuayDong } from '../../lib/quayDong';
 import { supabase } from '../../lib/supabaseClient';
 import { fetchFinishedGoodsStock, fetchProducts, addFinishedGoodsEntryV2, uploadFile, fetchFinishedGoodsStockInLog, fetchFinishedGoodsStockOutLog, createProduct, completeSemiFinishedToFinished } from '../../lib/queries';
 import { useAuth } from '../../lib/AuthContext';
@@ -34,7 +35,8 @@ const STORES = ['Vĩnh Phú 42', 'Quốc Lộ 13', 'Vĩnh Phú 41'];
 // hàng bán lẻ cụ thể — cần chỗ đứng riêng là "Kho Xưởng 41" trước khi chuyển
 // tiếp. Chỉ luồng xuong41 có thêm lựa chọn này, Bakery vẫn chỉ 2 cửa hàng cũ.
 const XUONG41_WAREHOUSE = 'Kho Xưởng 41';
-const storesForBranch = (branch) => (branch === 'xuong41' ? [XUONG41_WAREHOUSE, ...STORES] : STORES);
+// Chi nhánh đang đóng cửa không hiện để chọn.
+const storesForBranch = (branch) => boQuayDong(branch === 'xuong41' ? [XUONG41_WAREHOUSE, ...STORES] : STORES);
 
 // Kho Bán Thành Phẩm (generic, finished_goods_stock.is_semi_finished) — trước
 // tiên áp dụng cho vỏ Macaron Hạnh Nhân (Xưởng 41) chờ Bếp Lạnh bơm nhân,
@@ -378,6 +380,7 @@ export default function FinishedGoodsInventoryV2({ onBack }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [flow, setFlow] = useState('bakery');
+  useQuayDong();
   const [store, setStore] = useState(STORES[0]);
   const [showNhapKho, setShowNhapKho] = useState(false);
   const [expandedId, setExpandedId] = useState(null);
