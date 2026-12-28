@@ -1115,7 +1115,7 @@ export default function BanHangQuay() {
       {manHinh === 'no' && <CongNo ds={congNo} du={that ? noDb.du : null} onThu={(k) => setHop({ loai: 'thu_no', no: k })} />}
 
       {manHinh === 'toi' && that && <TongQuanCuaToi dienThoai={dienThoai} soTb={tbChuaDoc} chiNhanh={chiNhanh} caId={caMo?.id || null}
-        onVaoCa={!banKhongCa && !quayCuaCa(caMoDs, that.uid, chiNhanh) ? () => { moManHinh('ban'); setDtMan('chon'); } : null}
+        onVaoCa={!banKhongCa && (that.cap === 'nv' || !caMo) && !quayCuaCa(caMoDs, that.uid, chiNhanh) ? () => { moManHinh('ban'); setDtMan('chon'); } : null}
         onKetCa={caMo && caMo.opened_by === that.uid ? () => setHop({ loai: 'ket_ca' }) : null} onMo={(k) => { moManHinh(k); if (k === 'ban') setDtMan('chon'); }} />}
       {manHinh === 'tem' && that && <InTem matHang={matHangKho} tonCN={tonCN} chiNhanh={chiNhanh} bangGia={bangGia} nhan={nhan} onVe={() => moManHinh(dienThoai ? 'them' : 'ban')} />}
       {manHinh === 'km' && that && xemQl && <KhuyenMai ds={khuyenMai} matHang={matHang} chiNhanh={chiNhanh} nhan={nhan} onDoi={() => napThat()} onVe={() => moManHinh(dienThoai ? 'them' : 'ban')} />}
