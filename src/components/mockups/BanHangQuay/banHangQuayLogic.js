@@ -88,10 +88,15 @@ export function taoMatHang(products) {
 // Thực đơn của 1 quầy: quầy có món riêng (pos_quay — vd Vĩnh Phú 41 bán mì ý, bánh canh, hamburger) thì CHỈ hiện
 // món riêng; quầy khác hiện hàng bánh như cũ, không thấy món riêng của quầy kia.
 export const quayCoMonRieng = (matHang, cn) => matHang.some((m) => m.quay === cn);
+// Thực đơn riêng xếp theo nhóm rồi giá thấp → cao cho dễ bấm; nhóm mới thêm nằm trước Topping.
+const THU_TU_MON = ['Mì ý', 'Bánh canh', 'Hamburger'];
+const hangNhom = (m) => { const i = THU_TU_MON.indexOf(m.danhMuc); return i >= 0 ? i : m.danhMuc === 'Topping' ? 99 : 50; };
 export function hangCuaQuay(matHang, cn) {
   if (cn === 'tat_ca') return matHang;
   const rieng = quayCoMonRieng(matHang, cn);
-  return matHang.filter((m) => (rieng ? m.quay === cn : !m.quay));
+  if (!rieng) return matHang.filter((m) => !m.quay);
+  return matHang.filter((m) => m.quay === cn)
+    .sort((x, y) => hangNhom(x) - hangNhom(y) || x.danhMuc.localeCompare(y.danhMuc, 'vi') || x.gia - y.gia || x.ten.localeCompare(y.ten, 'vi'));
 }
 
 // Tồn kho giả để xem trước — cố định theo mã, khác nhau giữa 2 chi nhánh.
