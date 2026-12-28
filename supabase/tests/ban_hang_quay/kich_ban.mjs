@@ -974,4 +974,19 @@ if (process.env.SQL_MON_VP41) {
   await as(NV); await chan('Nhân viên không gắn được món người khác',()=>q(`select public.pos_gan_mon_quay('${hb}','${S}')`),'Chỉ quản lý');
   await as(GD); await ok('Kết ca VP41 được',async()=>(await v(`select public.pos_ket_ca('${c.id}',0,null,null,'[]'::jsonb)`)).status,'closed');
 }
+if (process.env.SQL_GD_KHOI_ANH) {
+  const S='Vĩnh Phú 42';
+  await as(''); await db.exec(`update pos_shifts set status='closed', closed_at=now() where status='open'`);
+  await as(GD); await chan('Trước khi chạy SQL: GĐ vẫn bị bắt ảnh',()=>ban({store:S,photo_url:null}),'ảnh');
+  await as(''); for (let i=0;i<2;i++) await db.exec(fs.readFileSync(process.env.SQL_GD_KHOI_ANH,'utf8'));
+  await as(GD); await ok('GĐ thanh toán không ảnh',async()=>{const r=await ban({store:S,photo_url:null}); return v(`select photo_url is null from pos_invoices where id='${r.id}'`);},true);
+  await ok('GĐ bán lúc mất mạng gửi sau cũng không cần ảnh',async()=>!!(await ban({store:S,photo_url:null,offline:true})).code,true);
+  await ok('GĐ có ảnh vẫn bán được',async()=>!!(await ban({store:S,photo_url:`m-${id()}.jpg`})).code,true);
+  await as(QL); await chan('Quản lý vẫn phải có ảnh',()=>ban({store:S,photo_url:null}),'ảnh');
+  await as(NV); const c=await v(`select public.pos_vao_ca('${S}',0,'ket.jpg')`);
+  await chan('Nhân viên vẫn phải có ảnh',()=>ban({store:S,photo_url:null}),'ảnh');
+  await chan('Nhân viên mất mạng vẫn phải có ảnh',()=>ban({store:S,photo_url:'  ',offline:true}),'ảnh');
+  await ok('Nhân viên có ảnh bán bình thường',async()=>!!(await ban({store:S,photo_url:`m-${id()}.jpg`})).code,true);
+  await q(`select public.pos_ket_ca('${c.id}',0,null,null,'[]'::jsonb)`);
+}
 console.log(`\n${dem-loi}/${dem} đạt`); process.exit(loi?1:0);

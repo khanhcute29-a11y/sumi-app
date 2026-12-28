@@ -197,6 +197,8 @@ export default function BanHangQuay() {
   // Giám đốc bán luôn, không bắt vào ca (database cũng chỉ bắt nhân viên). Đang có ca người khác mở thì
   // hoá đơn vẫn vào ca đó (tiền vào két) nhưng không tính doanh số cho người đó; không có ca thì tiền Giám đốc tự giữ.
   const banKhongCa = !!that && that.cap === 'gd';
+  // Giám đốc thanh toán khỏi chụp ảnh; nhân viên / quản lý vẫn phải có (database cũng kiểm — migration 202612281010).
+  const khoiAnh = !!that && that.cap === 'gd';
   const xemQl = that ? quanLy && !xemNV : laGD; // được xem báo cáo / công nợ / nhật ký
   // Nhân viên vào ca quầy nào thì ở đúng quầy đó: không xem / không đổi sang quầy khác; muốn đổi thì kết ca rồi
   // chọn quầy lúc Vào ca. Máy đang nhớ quầy khác thì tự về quầy có ca của mình. Quản lý / Giám đốc vẫn đổi được.
@@ -547,7 +549,7 @@ export default function BanHangQuay() {
     const xinGiam = () => setHop({ loai: 'xin_duyet', kind: 'giam_gia', payload: { tien: Math.round(giam), mo_ta: `${nguoi} xin giảm ${so(giam)} (${pct.toFixed(1)}%) cho hoá đơn ${so(goc)}${hd.khach.id ? ` · ${hd.khach.name}` : ''}` } });
     if (that.cap === 'nv' && pct > Number(cd?.staff_discount_pct ?? 0) && !duyetId) { xinGiam(); return; }
     const anh = anhBan[hd.id];
-    if (!anh) { nhan('Chọn 1 ảnh bán hàng (ảnh bánh, tiền mặt hoặc màn hình chuyển khoản) rồi mới thanh toán'); return; }
+    if (!anh && !khoiAnh) { nhan('Chọn 1 ảnh bán hàng (ảnh bánh, tiền mặt hoặc màn hình chuyển khoản) rồi mới thanh toán'); return; }
     const p = {
       id: hd.id, store: chiNhanh, customer_id: hd.khach.id || null, price_list_id: hd.bangGia || null,
       lines: [...hd.dong.map((d) => { const t = tachId(d.id ? d : matHang.find((m) => m.ma === d.ma)); return { product_id: t.product_id, variant_id: t.variant_id, size: d.size || null, name: d.ten, qty: d.sl, list_price: d.gia, unit_price: donGia(d), eod: !!d.eod, note: d.ghiChu || null }; }),
@@ -555,7 +557,7 @@ export default function BanHangQuay() {
       promo_id: kmChon?.k.id || null, promo_discount: kmChon?.tien || 0,
       invoice_discount: tong.giamHd, other_fees: hd.thuKhac, vat: !!hd.vat, points_used: diemDung, pay_method: hd.pt, ...(hd.pt === 'ket_hop' ? { pay_parts: chiaGui(hd.chia) } : {}),
       received: Number(dua) || 0, note: hd.ghiChu || null, seller_name: hd.nguoiBan || nguoi, approval_id: duyetId || null,
-      client_created_at: new Date().toISOString(), shift_id: caMo?.id || null, photo_url: null, photo_hash: anh.ma || null,
+      client_created_at: new Date().toISOString(), shift_id: caMo?.id || null, photo_url: null, photo_hash: anh?.ma || null,
     };
     const banGhi = {
       id: hd.id, luc: Date.now(), chiNhanh, thuNgan: nguoi, nguoiBan: hd.nguoiBan || nguoi, khach: hd.khach, dong: [...hd.dong, ...dongTang],
@@ -564,10 +566,10 @@ export default function BanHangQuay() {
       chia: hd.pt === 'ket_hop' ? chiaThat(hd.chia, tt.thua) : null,
       bangGia: bgHd?.ten || null, ckTrangThai: (hd.pt === 'chuyen_khoan' || (hd.pt === 'ket_hop' && Number(hd.chia?.chuyen_khoan) > 0)) && tt.thucThu > 0 ? 'cho_xac_nhan' : 'khong',
     };
-    const boAnh = () => { try { URL.revokeObjectURL(anh.url); } catch { /* bỏ qua */ } setAnhBan((x) => { const y = { ...x }; delete y[hd.id]; return y; }); };
+    const boAnh = () => { if (!anh) return; try { URL.revokeObjectURL(anh.url); } catch { /* bỏ qua */ } setAnhBan((x) => { const y = { ...x }; delete y[hd.id]; return y; }); };
     setDangBan(true);
     try {
-      p.photo_url = await taiAnhDaNen(anh.blob, 'ban');
+      if (anh) p.photo_url = await taiAnhDaNen(anh.blob, 'ban');
       const kq = await goi('pos_ban', { p });
       boAnh();
       const ghi = { ...banGhi, ma: kq.code, canTra: Number(kq.total), diemCong: kq.points_earned || 0 };
@@ -581,7 +583,7 @@ export default function BanHangQuay() {
       if (laLoiMang(e)) {
         const ghi = { ...banGhi, ma: `TẠM-${hd.id.slice(0, 4).toUpperCase()}`, choGui: true };
         // Ảnh chưa lên được thì giữ ảnh trên máy, có mạng tải ảnh trước rồi mới gửi hoá đơn.
-        await xepHang({ ham: 'pos_ban', thamSo: { p: { ...p, offline: true } }, khoa: hd.id, banGhi: ghi, ...(p.photo_url ? {} : { anh: anh.blob }) });
+        await xepHang({ ham: 'pos_ban', thamSo: { p: { ...p, offline: true } }, khoa: hd.id, banGhi: ghi, ...(p.photo_url || !anh ? {} : { anh: anh.blob }) });
         boAnh();
         setHdCho((x) => [ghi, ...x]); setSoCho((n) => n + 1);
         ghiKho(chiNhanh, [...hd.dong, ...dongTang].map((d) => ({ ma: d.ma, sl: -d.sl })), ghi.ma, 'Bán hàng (chờ gửi)');
@@ -830,7 +832,7 @@ export default function BanHangQuay() {
     khuyenMai: kmDs.length ? <KmChon ds={kmDs} chon={kmChon} tenTang={(t) => { const m = mhCua(t); return m ? `${m.ten}${m.size ? ` ${m.size}` : ''}` : ''; }} onChon={(id) => sua({ km: id, dua: null })} /> : null,
     hsd: nhanHsd,
     dangBan,
-    anh: (
+    anh: khoiAnh ? null : (
       <div className="kv-anh-ban">
         <ChupAnh xem={anhBan[hd.id]?.url} dang={dangAnhBan} thuVien onChon={chonAnhBan} chu="Ảnh bán hàng (bắt buộc): bánh, tiền mặt hoặc màn hình CK" />
       </div>
