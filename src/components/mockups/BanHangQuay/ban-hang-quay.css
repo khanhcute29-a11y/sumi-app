@@ -820,6 +820,11 @@ button.kv-gach:hover{color:var(--xanh)}
 .kvm-tq2-dau{display:flex;align-items:center;gap:4px;min-height:56px}
 .kvm-tq2-dau .logo{flex:1;display:flex;align-items:center;gap:10px;font-size:26px;font-weight:700;color:#0b4fb3}
 .kvm-tq2-dau .logo span{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#1a7cf5,#20b15a);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:22px}
+.kvm-tq2-dau .logo.quay{min-width:0;font-size:20px;gap:8px}
+@media (max-width:389px){.kvm-tq2-dau .logo.quay>span{display:none}} /* máy hẹp: bỏ hình tròn để tên quầy không bị cắt */
+.kvm-tq2-dau .logo.quay span{flex:none}
+.kvm-tq2-dau .logo.quay b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kvm-tq2-dau .ket-ca{flex:none;min-height:44px;padding:0 14px;border:1px solid #1a6fe8;border-radius:22px;background:#fff;color:#1a6fe8!important;font:inherit;font-size:15px;font-weight:600;white-space:nowrap}
 .kvm-tq2-dau>button{position:relative;width:48px;height:48px;border:0;background:none;color:var(--chu)!important;display:inline-flex;align-items:center;justify-content:center}
 .kvm-tq2-dau .kvm-nav-dem{top:4px;left:24px}
 .kvm-tq2-ky{margin:10px 0 14px}

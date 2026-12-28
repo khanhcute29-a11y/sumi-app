@@ -1114,7 +1114,8 @@ export default function BanHangQuay() {
 
       {manHinh === 'no' && <CongNo ds={congNo} du={that ? noDb.du : null} onThu={(k) => setHop({ loai: 'thu_no', no: k })} />}
 
-      {manHinh === 'toi' && that && <TongQuanCuaToi dienThoai={dienThoai} soTb={tbChuaDoc} onMo={(k) => { moManHinh(k); if (k === 'ban') setDtMan('chon'); }} />}
+      {manHinh === 'toi' && that && <TongQuanCuaToi dienThoai={dienThoai} soTb={tbChuaDoc} chiNhanh={chiNhanh} caId={caMo?.id || null}
+        onKetCa={caMo && caMo.opened_by === that.uid ? () => setHop({ loai: 'ket_ca' }) : null} onMo={(k) => { moManHinh(k); if (k === 'ban') setDtMan('chon'); }} />}
       {manHinh === 'tem' && that && <InTem matHang={matHangKho} tonCN={tonCN} chiNhanh={chiNhanh} bangGia={bangGia} nhan={nhan} onVe={() => moManHinh(dienThoai ? 'them' : 'ban')} />}
       {manHinh === 'km' && that && xemQl && <KhuyenMai ds={khuyenMai} matHang={matHang} chiNhanh={chiNhanh} nhan={nhan} onDoi={() => napThat()} onVe={() => moManHinh(dienThoai ? 'them' : 'ban')} />}
       {manHinh === 'sq' && that && xemQl && <SoQuy key={chiNhanh} chiNhanh={chiNhanh} onVe={() => moManHinh(dienThoai ? 'them' : 'ban')} />}
@@ -3822,7 +3823,7 @@ function khoangToi(k) {
 }
 // KiotViet: "512 nghìn", "1.25 triệu".
 const nghin = (n) => (n >= 1e6 ? [(n / 1e6).toFixed(2).replace(/\.?0+$/, ''), 'triệu'] : n >= 1e3 ? [String(Math.floor(n / 1e3)), 'nghìn'] : [so(n), '']);
-function TongQuanCuaToi({ onMo, soTb, dienThoai }) {
+function TongQuanCuaToi({ onMo, soTb, dienThoai, chiNhanh, caId, onKetCa }) {
   const [ky, setKy] = useState('hom_nay');
   const [d, setD] = useState(null);
   const [loi, setLoi] = useState('');
@@ -3834,7 +3835,7 @@ function TongQuanCuaToi({ onMo, soTb, dienThoai }) {
     goi('pos_tong_quan_cua_toi', { p_from: new Date(a).toISOString(), p_to: new Date(b).toISOString() })
       .then((r) => { if (!huy) setD(r); }).catch((e) => { if (!huy) setLoi(chuLoi(e)); });
     return () => { huy = true; };
-  }, [ky, lan]);
+  }, [ky, lan, caId]); // vào ca / kết ca xong thì tải lại số
   const p2 = (n) => String(n).padStart(2, '0');
   const homNay = new Date();
   const nhan = { ...KY_TOI, hom_nay: `Hôm nay, ${p2(homNay.getDate())}/${p2(homNay.getMonth() + 1)}/${homNay.getFullYear()}` };
@@ -3856,7 +3857,7 @@ function TongQuanCuaToi({ onMo, soTb, dienThoai }) {
     <main className={`bhq-ds kvm-tq ${dienThoai ? '' : 'kvm-tq-pc'}`}>
       <div className="kvm-tq2">
         <header className="kvm-tq2-dau">
-          <div className="logo"><span>S</span>Sumi Bakery</div>
+          <div className="logo quay"><span>S</span><b>{chiNhanh}</b>{onKetCa && <button type="button" className="ket-ca" onClick={onKetCa}>Kết ca</button>}</div>
           <button type="button" aria-label="Tải lại" onClick={() => setLan((x) => x + 1)}><RefreshCw size={24} /></button>
           <button type="button" aria-label="Thông báo" onClick={() => onMo('tb')}><Bell size={26} />{soTb > 0 && <i className="kvm-nav-dem">{soTb > 99 ? '99+' : soTb}</i>}</button>
         </header>
