@@ -324,7 +324,7 @@ export function QrChuyenKhoan({ caiDat, tien, hdId, dt = false }) {
     return () => { huy = true; };
   }, [caiDat?.bank_bin, caiDat?.bank_account, tien, nd]);
   if (!caiDat?.bank_bin || !caiDat?.bank_account) {
-    return <div className="kv-qr">Chưa cài tài khoản nhận tiền<small>Giám đốc vào ☰ → Thiết lập quầy để nhập ngân hàng + số tài khoản. Tiền chuyển khoản sẽ chờ Quản lý / Kế toán xác nhận đã về.</small></div>;
+    return <div className="kv-qr">Cho khách quét mã QR ở quầy · {so(tien)}<small>Khách chuyển xong thì chụp màn hình chuyển khoản của khách. Quản lý / Kế toán xác nhận tiền về sau.</small></div>;
   }
   const nh = NGAN_HANG.find(([b]) => b === caiDat.bank_bin)?.[1] || caiDat.bank_bin;
   // Điện thoại — như app KiotViet: dòng "Ngân hàng - số TK / tên chủ TK", dưới là thẻ VietQR to.
