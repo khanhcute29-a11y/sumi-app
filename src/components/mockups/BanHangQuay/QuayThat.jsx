@@ -32,7 +32,7 @@ function Loi({ chu }) {
 
 // ── Thêm / sửa hàng hoá của quầy (như KiotViet). Món tạo ở đây chỉ có ở Bán tại quầy, không lẫn vào Tạo đơn.
 // cu = món đang sửa (null = thêm mới). Database kiểm quyền + mã trùng; trả về dòng sản phẩm để nạp lại danh sách.
-export function HangQuay({ cu, dsNhom, onDong, onXong }) {
+export function HangQuay({ cu, quay = null, dsNhom, onDong, onXong }) {
   const [ma, setMa] = useState('');
   const [ten, setTen] = useState(cu?.ten || '');
   const [nhom, setNhom] = useState(cu ? cu.danhMuc || '' : '');
@@ -46,6 +46,8 @@ export function HangQuay({ cu, dsNhom, onDong, onXong }) {
     setDang(true); setLoi('');
     try {
       const row = cu ? await suaHangQuay({ pid: cu.pid, ten, nhom, gia, maVach }) : await themHangQuay({ ten, nhom, gia, ma, maVach });
+      // Quầy có thực đơn riêng (Vĩnh Phú 41): món mới chỉ bán ở quầy này.
+      if (!cu && quay) { await goi('pos_gan_mon_quay', { p_id: row.id, p_store: quay }); row.pos_quay = quay; }
       onXong(row, cu ? 'sua' : 'them');
     } catch (e) { setLoi(chuLoi(e)); setDang(false); }
   };
@@ -68,7 +70,7 @@ export function HangQuay({ cu, dsNhom, onDong, onXong }) {
       <label className="bhq-nhan">Giá bán<input className="bhq-o" inputMode="numeric" value={gia ? so(gia) : gia} onChange={(e) => setGia(soTien(e.target.value).slice(0, 9))} placeholder="0" /></label>
       <label className="bhq-nhan">Mã vạch<input className="bhq-o" value={maVach} onChange={(e) => setMaVach(e.target.value.trim())} placeholder="Không bắt buộc" maxLength={40} /></label>
       <p className="bhq-ghi">{cu ? 'Sửa tên, nhóm, giá chỉ đổi ở Bán tại quầy, không đổi app đặt đơn. Hoá đơn đã bán giữ giá cũ.'
-        : 'Món mới chỉ có ở Bán tại quầy (cả 3 quầy), không hiện ở Tạo đơn. Số tồn: thêm xong vào Kiểm kho nhập số đếm thực tế.'}</p>
+        : quay ? `Món mới chỉ bán ở quầy ${quay}, không trừ kho.` : 'Món mới chỉ có ở Bán tại quầy (cả 3 quầy), không hiện ở Tạo đơn. Số tồn: thêm xong vào Kiểm kho nhập số đếm thực tế.'}</p>
       {hoiXoa && <p className="kv-loi" role="alert">Xoá {cu.ma} khỏi quầy? Hoá đơn cũ vẫn giữ. Món còn tồn thì máy không cho xoá.</p>}
       <Loi chu={loi} />
     </HopT>

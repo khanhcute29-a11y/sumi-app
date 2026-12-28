@@ -951,4 +951,27 @@ if (process.env.SQL_KHOA_QUAY) {
   await ok('Hoá đơn bán lúc mất mạng vẫn gửi được',async()=>!!(await ban({store:Q,photo_url:`k-${id()}.jpg`,offline:true,client_created_at:new Date().toISOString()})).code,true);
   await ok('Vẫn kết ca được',async()=>(await v(`select public.pos_ket_ca('${c.id}',0,null,null,'[]'::jsonb)`)).status,'closed');
 }
+if (process.env.SQL_MON_VP41) {
+  const S='Vĩnh Phú 41';
+  await as(''); for (let i=0;i<2;i++) { await db.exec(fs.readFileSync(process.env.SQL_MON_VP41,'utf8')); if (!i) await db.exec(`update products set price=20000 where pos_code='41BC19'`); }
+  await db.exec(`update feature_flags set enabled=true, rollout_percentage=100 where key='pos_ban_hang_that'; update pos_shifts set status='closed', closed_at=now() where status='open'`);
+  await ok('Đủ 11 món, chạy lại không đè giá đã sửa',async()=>[await v(`select count(*)::int from products where pos_quay='${S}'`),Number(await v(`select price from products where pos_code='41BC19'`))],[11,20000]);
+  await db.exec(`update products set price=19000 where pos_code='41BC19'`);
+  const bc=await v(`select id from products where pos_code='41BC19'`), hb=await v(`select id from products where pos_code='41HBOTR'`);
+  const dong=(p,n,g,sl)=>({product_id:p,name:n,qty:sl,list_price:g,unit_price:g});
+  const theKho=()=>v(`select count(*)::int from pos_stock_ledger where product_id in ('${bc}','${hb}')`);
+  await as(GD); const c=await v(`select public.pos_vao_ca('${S}',0,'ket.jpg')`);
+  const h=await ban({store:S,photo_url:`m-${id()}.jpg`,lines:[dong(bc,'Bánh canh 19K',19000,3),dong(hb,'Ham bò + trứng',30000,1)]});
+  await ok('3 bánh canh + 1 ham bò trứng = 87.000',async()=>Number(await v(`select total from pos_invoices where id='${h.id}'`)),87000);
+  await ok('Món nấu trong ngày không trừ kho, không ghi thẻ kho',async()=>[await v(`select count(*)::int from finished_goods_stock where product_id='${bc}'`),await theKho()],[0,0]);
+  await chan('Sửa giá trên máy thì bị chặn',()=>ban({store:S,photo_url:`m-${id()}.jpg`,lines:[dong(bc,'Bánh canh 19K',9000,1)]}),'Giá');
+  await ok('Huỷ hoá đơn món ăn được, kho vẫn không đổi',async()=>{await q(`select public.pos_huy_hd('${h.id}','Bấm nhầm món',null)`); return theKho();},0);
+  const truoc=await v(`select count(*)::int from pos_stock_ledger where product_id='${P1}'`);
+  await ban({store:S,photo_url:`m-${id()}.jpg`}); await ok('Hàng bánh vẫn trừ kho như cũ',async()=>await v(`select count(*)::int from pos_stock_ledger where product_id='${P1}'`)-truoc,1);
+  const moi=await v(`select public.pos_them_hang('Nui xào','Mì ý',25000)`); await q(`select public.pos_gan_mon_quay('${moi.id}','${S}')`);
+  await ok('Thêm món mới cho VP41',()=>v(`select pos_quay from products where id='${moi.id}'`),S);
+  await chan('Không gắn cho quầy không có thực đơn riêng',()=>q(`select public.pos_gan_mon_quay('${moi.id}','Vĩnh Phú 42')`),'không có thực đơn riêng');
+  await as(NV); await chan('Nhân viên không gắn được món người khác',()=>q(`select public.pos_gan_mon_quay('${hb}','${S}')`),'Chỉ quản lý');
+  await as(GD); await ok('Kết ca VP41 được',async()=>(await v(`select public.pos_ket_ca('${c.id}',0,null,null,'[]'::jsonb)`)).status,'closed');
+}
 console.log(`\n${dem-loi}/${dem} đạt`); process.exit(loi?1:0);

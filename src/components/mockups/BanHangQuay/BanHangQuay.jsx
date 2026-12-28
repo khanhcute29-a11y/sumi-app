@@ -14,7 +14,7 @@ import { supabase } from '../../../lib/supabaseClient';
 import { useQuayDong, boQuayDong, quayDangDong } from '../../../lib/quayDong';
 import {
   CHI_NHANH, DANH_MUC, THU_KHAC_GOI_Y, LOAI_PHIEU, LY_DO_HUY, LY_DO_HUY_HD, LOAI_NOI_BO, LUAN_CHUYEN,
-  taoMatHang, nhomCo, tenNhomHang, tonGia, tienDong, tinhHoaDon, tinhThanhToan, duaCua, tongChia, PT_CHIA, tinhKetCa, apPhieuKho, tinhCongNo, baoCaoNgay, khop, locXep, docSoTien, kmApDuoc,
+  taoMatHang, hangCuaQuay, quayCoMonRieng, nhomCo, tenNhomHang, tonGia, tienDong, tinhHoaDon, tinhThanhToan, duaCua, tongChia, PT_CHIA, tinhKetCa, apPhieuKho, tinhCongNo, baoCaoNgay, khop, locXep, docSoTien, kmApDuoc,
 } from './banHangQuayLogic';
 import {
   kiemTraThat, taiDuLieu, taiLo, taiViecCho, laKeToan, goi, goiHoacXep, xepHang, dsCho, guiHangDoi, demCho, boViecLoi, guiLaiViecLoi, laLoiMang, chuLoi, maMoi, tachId,
@@ -108,7 +108,7 @@ function useDienThoai() {
 
 export default function BanHangQuay() {
   const dienThoai = useDienThoai();
-  const [matHang, setMatHang] = useState([]);
+  const [matHang, setMatHang] = useState([]); // TẤT CẢ món — để tra hoá đơn / phiếu cũ
   const [khachDs, setKhachDs] = useState(KHACH_MAU);
   const [nguonDl, setNguonDl] = useState('…');
   // Nhớ quầy theo từng máy (mỗi quầy thường dùng máy riêng) — mở app lần sau vẫn đúng quầy, không nhảy về Vĩnh Phú 42.
@@ -442,11 +442,11 @@ export default function BanHangQuay() {
     if (kieu === 'xoa') { setMatHang((ds) => ds.filter((x) => x.pid !== cu?.pid)); nhan(`Đã xoá ${cu?.ma || ''} khỏi quầy`); return; }
     const moi = taoMatHang([{ ...row, active: true }])[0];
     if (!moi) return;
-    if (kieu === 'sua') { setMatHang((ds) => ds.map((x) => (x.pid === moi.pid ? moi : x))); nhan(`Đã sửa ${moi.ma}`); return; }
+    if (kieu === 'sua') { moi.quay = cu?.quay || null; setMatHang((ds) => ds.map((x) => (x.pid === moi.pid ? moi : x))); nhan(`Đã sửa ${moi.ma}`); return; }
     setMatHang((ds) => [moi, ...ds]);
-    nhan(`Đã thêm ${moi.ma} — ${moi.ten}. Vào Kiểm kho để nhập số tồn.`);
+    nhan(`Đã thêm ${moi.ma} — ${moi.ten}.${moi.quay ? '' : ' Vào Kiểm kho để nhập số tồn.'}`);
   };
-  const dsNhomQuay = useMemo(() => [...new Set(matHang.filter((x) => x.posCode).map((x) => x.danhMuc))].sort((a, b) => a.localeCompare(b, 'vi')), [matHang]);
+  const dsNhomQuay = useMemo(() => [...new Set(hangCuaQuay(matHang, chiNhanh).filter((x) => x.posCode).map((x) => x.danhMuc))].sort((a, b) => a.localeCompare(b, 'vi')), [matHang, chiNhanh]);
 
   // Ghi tồn + thẻ kho cho 1 chi nhánh. thay = [{ ma, sl(±) }].
   const ghiKho = (cn, thay, chungTu, loai) => {
@@ -458,8 +458,11 @@ export default function BanHangQuay() {
     setTheKho((x) => [...dong, ...x]);
   };
 
-  const monLoc = useMemo(() => matHang.filter((m) => dm === 'all' || m.danhMuc === dm), [matHang, dm]);
-  const dmCo = useMemo(() => nhomCo(matHang), [matHang]);
+  const matHangBan = useMemo(() => hangCuaQuay(matHang, chiNhanh), [matHang, chiNhanh]); // món bán ở quầy này
+  const matHangKho = useMemo(() => matHang.filter((m) => !m.quay), [matHang]); // món nấu trong ngày không có phiếu kho
+  useEffect(() => { setDm('all'); setTrang(0); }, [chiNhanh]);
+  const monLoc = useMemo(() => matHangBan.filter((m) => dm === 'all' || m.danhMuc === dm), [matHangBan, dm]);
+  const dmCo = useMemo(() => nhomCo(matHangBan), [matHangBan]);
   const soTrang = Math.max(Math.ceil(monLoc.length / MOI_TRANG), 1);
   const trangHien = Math.min(trang, soTrang - 1);
   const slTrongGio = useMemo(() => Object.fromEntries(hd.dong.map((d) => [d.ma, d.sl])), [hd]);
@@ -480,7 +483,7 @@ export default function BanHangQuay() {
     const hsdCon = ngayConHsd(m.ma);
     if (lo?.quaHan > 0) nhan(`⚠️ Kệ còn ${lo.quaHan} cái ${m.ten} QUÁ HẠN — lấy bánh mới cho khách, bánh cũ để xuất hủy`);
     else if (!lo && hsdCon != null && hsdCon < 0) nhan(`⚠️ ${m.ten} trong kho đã QUÁ HẠN — kiểm lại bánh trước khi bán`);
-    else if ((ton[m.ma] ?? 0) - (slTrongGio[m.ma] || 0) <= 0 && !daNhacHet.current.has(m.ma)) {
+    else if (!m.quay && (ton[m.ma] ?? 0) - (slTrongGio[m.ma] || 0) <= 0 && !daNhacHet.current.has(m.ma)) {
       // Như KiotViet vẫn cho bán khi hết tồn; chỉ nhắc 1 lần mỗi món trong phiên cho đỡ phiền.
       daNhacHet.current.add(m.ma);
       nhan(`${m.ten} đã hết tồn trên máy — vẫn bán được, cuối ngày nhớ kiểm kho`);
@@ -884,7 +887,7 @@ export default function BanHangQuay() {
       {dmCo.map((d) => <button key={d.value} type="button" className={dm === d.value ? 'on' : ''} onClick={() => { setDm(d.value); setTrang(0); }}>{d.label}</button>)}
     </div>
   );
-  const timHang = <TimHang matHang={matHang} ton={ton} inputRef={timRef} onChon={themMon} onThemMoi={() => setHop({ loai: 'them_hang' })} />;
+  const timHang = <TimHang matHang={matHangBan} ton={ton} inputRef={timRef} onChon={themMon} onThemMoi={() => setHop({ loai: 'them_hang' })} />;
   const dongBo = () => { if (that) { napThat().then(() => nhan('Đã tải lại dữ liệu')); return; } setMatHang((m) => [...m]); nhan('Đã đồng bộ dữ liệu'); };
 
   return (
@@ -960,7 +963,7 @@ export default function BanHangQuay() {
                   <ul className={`kv-luoi ${xemDs ? 'ds' : ''}`}>
                     {monLoc.slice(trangHien * MOI_TRANG, (trangHien + 1) * MOI_TRANG).map((m) => (
                       <li key={m.ma}>
-                        <button type="button" className="kv-o-mon" onClick={() => themMon(m)} title={`${m.ten}${m.size ? ` ${m.size}` : ''} - Tồn: ${ton[m.ma] ?? 0}`}>
+                        <button type="button" className="kv-o-mon" onClick={() => themMon(m)} title={`${m.ten}${m.size ? ` ${m.size}` : ''}${m.quay ? '' : ` - Tồn: ${ton[m.ma] ?? 0}`}`}>
                           <AnhNho m={m} />
                           <span className="t">
                             <span className="ten">{m.ten}{m.size ? ` - ${m.size}` : ''}</span>
@@ -1066,7 +1069,7 @@ export default function BanHangQuay() {
       )}
 
       {['hh', 'ls', ...Object.keys(MAN_LOAI)].includes(manHinh) && <XemQuay chiNhanh={chiNhanh} cnXem={cnXem} onDoi={(cn) => setCnXem(cn === chiNhanh ? null : cn)} />}
-      {manHinh === 'hh' && <QlHangHoa that={!!that} matHang={matHang} tonCN={cnXem === 'tat_ca' ? { ...tonCN, tat_ca: congTon(tonCN) } : tonCN} chiNhanh={cnXem} theKho={theKho.filter((t) => xemCn(t.chiNhanh))} dienThoai={dienThoai} laGD={laGD} onThem={() => setHop({ loai: 'them_hang' })} onSua={that ? (m) => setHop({ loai: 'sua_hang', cu: m }) : null} onMoMan={moManHinh} />}
+      {manHinh === 'hh' && <QlHangHoa that={!!that} matHang={hangCuaQuay(matHang, cnXem)} tonCN={cnXem === 'tat_ca' ? { ...tonCN, tat_ca: congTon(tonCN) } : tonCN} chiNhanh={cnXem} theKho={theKho.filter((t) => xemCn(t.chiNhanh))} dienThoai={dienThoai} laGD={laGD} onThem={() => setHop({ loai: 'them_hang' })} onSua={that ? (m) => setHop({ loai: 'sua_hang', cu: m }) : null} onMoMan={moManHinh} />}
       {manHinh === 'kh' && <KhachHang ds={khachDs} hoaDons={daBan.filter((h) => !h.mau)} noCua={noCua} dienThoai={dienThoai} />}
       {manHinh === 'tb' && <ThongBao ds={thongBao} daDoc={daDoc} onDoc={(id) => setDaDoc((x) => new Set(x).add(id))} onDocHet={() => setDaDoc(new Set(thongBao.map((t) => t.id)))} />}
       {MAN_LOAI[manHinh] && (
@@ -1079,13 +1082,13 @@ export default function BanHangQuay() {
           onNhan={that ? (p) => setHop({ loai: 'nhan_hang', phieu: p }) : null} onVe={() => moManHinh('them')} />
       )}
       {form && dienThoai && form.loai === 'huy' && (
-        <XuatHuyDt key={form.phieu?.ma || 'moi'} phieuCu={form.phieu} matHang={matHang} ton={ton} chiNhanh={chiNhanh} nguoi={nguoi} that={!!that}
+        <XuatHuyDt key={form.phieu?.ma || 'moi'} phieuCu={form.phieu} matHang={matHangKho} ton={ton} chiNhanh={chiNhanh} nguoi={nguoi} that={!!that}
           soPhieu={phieuKho.filter((p) => p.loai === 'huy').length + 1}
           onDong={() => setForm(null)}
           onLuu={(p, xong) => { luuPhieu(p, xong); setForm(null); setManHinh('xh'); }} />
       )}
       {form && !(dienThoai && form.loai === 'huy') && (
-        <FormPhieu key={form.phieu?.ma || form.loai} dienThoai={dienThoai} loai={form.loai} phieuCu={form.phieu} matHang={matHang} ton={ton} chiNhanh={chiNhanh} nguoi={nguoi} that={!!that}
+        <FormPhieu key={form.phieu?.ma || form.loai} dienThoai={dienThoai} loai={form.loai} phieuCu={form.phieu} matHang={matHangKho} ton={ton} chiNhanh={chiNhanh} nguoi={nguoi} that={!!that}
           soPhieu={phieuKho.filter((p) => p.loai === form.loai).length + 1}
           ganDay={phieuKho.filter((p) => p.loai === 'kiem' && p.chiNhanh === chiNhanh && p.trangThai !== 'tam')}
           onDong={() => setForm(null)}
@@ -1104,7 +1107,7 @@ export default function BanHangQuay() {
       {manHinh === 'no' && <CongNo ds={congNo} du={that ? noDb.du : null} onThu={(k) => setHop({ loai: 'thu_no', no: k })} />}
 
       {manHinh === 'toi' && that && <TongQuanCuaToi dienThoai={dienThoai} soTb={tbChuaDoc} onMo={(k) => { moManHinh(k); if (k === 'ban') setDtMan('chon'); }} />}
-      {manHinh === 'tem' && that && <InTem matHang={matHang} tonCN={tonCN} chiNhanh={chiNhanh} bangGia={bangGia} nhan={nhan} onVe={() => moManHinh(dienThoai ? 'them' : 'ban')} />}
+      {manHinh === 'tem' && that && <InTem matHang={matHangKho} tonCN={tonCN} chiNhanh={chiNhanh} bangGia={bangGia} nhan={nhan} onVe={() => moManHinh(dienThoai ? 'them' : 'ban')} />}
       {manHinh === 'km' && that && xemQl && <KhuyenMai ds={khuyenMai} matHang={matHang} chiNhanh={chiNhanh} nhan={nhan} onDoi={() => napThat()} onVe={() => moManHinh(dienThoai ? 'them' : 'ban')} />}
       {manHinh === 'sq' && that && xemQl && <SoQuy key={chiNhanh} chiNhanh={chiNhanh} onVe={() => moManHinh(dienThoai ? 'them' : 'ban')} />}
       {manHinh === 'th' && that && <TraHangDs chiNhanh={chiNhanh} traHangs={traHangs} hoaDons={daBan.filter((h) => traDuoc(h))}
@@ -1155,7 +1158,7 @@ export default function BanHangQuay() {
         return d ? <SuaDongDt d={d} onDong={() => setHop(null)} onLuu={(thay) => { suaDong(d.ma, thay); setHop(null); }} onBo={() => { boDong(d.ma); setHop(null); }} /> : null;
       })()}
       {hop?.loai === 'them_hang' && (that
-        ? <HangQuay cu={null} dsNhom={dsNhomQuay} onDong={() => setHop(null)} onXong={xongHangQuay} />
+        ? <HangQuay cu={null} quay={quayCoMonRieng(matHang, chiNhanh) ? chiNhanh : null} dsNhom={dsNhomQuay} onDong={() => setHop(null)} onXong={xongHangQuay} />
         : <ThemHangHoa matHang={matHang} laGD={laGD} chuaBat={chuaBatThat} onDong={() => setHop(null)} onLuu={themHangMoi} />)}
       {hop?.loai === 'sua_hang' && that && hop.cu && <HangQuay cu={hop.cu} dsNhom={dsNhomQuay} onDong={() => setHop(null)} onXong={xongHangQuay} />}
       {hop?.loai === 'thong_tin_hd' && (
@@ -1344,7 +1347,7 @@ function TimHang({ matHang, ton, inputRef, onChon, onThemMoi, goiY = 'Tìm hàng
           {loc.map((m, i) => (
             <button key={m.ma} type="button" className={i === chon ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => lay(m)}>
               <AnhNho m={m} />
-              <span className="t"><b>{m.ten}</b>{m.size ? <em className="kv-tt-tag">{m.size}</em> : null}<small>{m.ma}</small><small>Tồn: {ton[m.ma] ?? 0} | KH đặt: 0</small></span>
+              <span className="t"><b>{m.ten}</b>{m.size ? <em className="kv-tt-tag">{m.size}</em> : null}<small>{m.ma}</small>{!m.quay && <small>Tồn: {ton[m.ma] ?? 0} | KH đặt: 0</small>}</span>
               <b className="gia">{so(m.gia)}</b>
             </button>
           ))}
@@ -1728,7 +1731,7 @@ function DienThoai({
                   <AnhNho m={m} />
                   <span className="t">
                     <span>{m.ten}{m.size ? <em className="cam"> {m.size}</em> : null}</span>
-                    <span className="kvm-nhan"><span>{m.ma}</span><i className={(ton[m.ma] ?? 0) <= 0 ? 'het' : ''}>{ton[m.ma] ?? 0}</i>{ext ? ext.hsd(m.ma) : <i>KH đặt: 0</i>}</span>
+                    <span className="kvm-nhan"><span>{m.ma}</span>{m.quay ? null : <><i className={(ton[m.ma] ?? 0) <= 0 ? 'het' : ''}>{ton[m.ma] ?? 0}</i>{ext ? ext.hsd(m.ma) : <i>KH đặt: 0</i>}</>}</span>
                     <span className="xanh">{so(giaCua(m))}</span>
                   </span>
                 </button>

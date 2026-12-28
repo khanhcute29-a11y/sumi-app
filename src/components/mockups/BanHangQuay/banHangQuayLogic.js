@@ -79,10 +79,19 @@ export function taoMatHang(products) {
       // Hàng nhập từ KiotViet giữ nguyên Mã hàng + Nhóm hàng; hàng của app tự đánh mã SP0001…
       const ma = p.pos_code && dong.length === 1 ? p.pos_code : `SP${String(stt).padStart(4, '0')}`;
       ds.push({ ...d, ma, giaVon: Math.round((d.gia * 0.35) / 500) * 500, danhMuc: p.pos_group || p.category || 'khac', anh: p.photo_url || null,
-        maVach: p.pos_barcode || '', dichVu: !!p.pos_dich_vu, pid: p.id, posCode: p.pos_code || null });
+        maVach: p.pos_barcode || '', dichVu: !!p.pos_dich_vu, pid: p.id, posCode: p.pos_code || null, quay: p.pos_quay || null });
     }
   }
   return ds;
+}
+
+// Thực đơn của 1 quầy: quầy có món riêng (pos_quay — vd Vĩnh Phú 41 bán mì ý, bánh canh, hamburger) thì CHỈ hiện
+// món riêng; quầy khác hiện hàng bánh như cũ, không thấy món riêng của quầy kia.
+export const quayCoMonRieng = (matHang, cn) => matHang.some((m) => m.quay === cn);
+export function hangCuaQuay(matHang, cn) {
+  if (cn === 'tat_ca') return matHang;
+  const rieng = quayCoMonRieng(matHang, cn);
+  return matHang.filter((m) => (rieng ? m.quay === cn : !m.quay));
 }
 
 // Tồn kho giả để xem trước — cố định theo mã, khác nhau giữa 2 chi nhánh.
