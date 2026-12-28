@@ -99,6 +99,12 @@ export function hangCuaQuay(matHang, cn) {
     .sort((x, y) => hangNhom(x) - hangNhom(y) || x.danhMuc.localeCompare(y.danhMuc, 'vi') || x.gia - y.gia || x.ten.localeCompare(y.ten, 'vi'));
 }
 
+// Quầy đang có ca mở của người này (ưu tiên quầy đang đứng nếu có ca ở cả hai); không có ca → null.
+export function quayCuaCa(caMoDs, uid, dangDung) {
+  const ds = Object.entries(caMoDs || {}).filter(([, c]) => c && uid && c.opened_by === uid).map(([cn]) => cn);
+  return ds.includes(dangDung) ? dangDung : ds[0] || null;
+}
+
 // Tồn kho giả để xem trước — cố định theo mã, khác nhau giữa 2 chi nhánh.
 export function tonGia(ma, chiNhanh) {
   let h = 7;

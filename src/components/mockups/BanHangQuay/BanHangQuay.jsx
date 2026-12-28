@@ -14,7 +14,7 @@ import { supabase } from '../../../lib/supabaseClient';
 import { useQuayDong, boQuayDong, quayDangDong } from '../../../lib/quayDong';
 import {
   CHI_NHANH, DANH_MUC, THU_KHAC_GOI_Y, LOAI_PHIEU, LY_DO_HUY, LY_DO_HUY_HD, LOAI_NOI_BO, LUAN_CHUYEN,
-  taoMatHang, hangCuaQuay, quayCoMonRieng, nhomCo, tenNhomHang, tonGia, tienDong, tinhHoaDon, tinhThanhToan, duaCua, tongChia, PT_CHIA, tinhKetCa, apPhieuKho, tinhCongNo, baoCaoNgay, khop, locXep, docSoTien, kmApDuoc,
+  taoMatHang, quayCuaCa, hangCuaQuay, quayCoMonRieng, nhomCo, tenNhomHang, tonGia, tienDong, tinhHoaDon, tinhThanhToan, duaCua, tongChia, PT_CHIA, tinhKetCa, apPhieuKho, tinhCongNo, baoCaoNgay, khop, locXep, docSoTien, kmApDuoc,
 } from './banHangQuayLogic';
 import {
   kiemTraThat, taiDuLieu, taiLo, taiViecCho, laKeToan, goi, goiHoacXep, xepHang, dsCho, guiHangDoi, demCho, boViecLoi, guiLaiViecLoi, laLoiMang, chuLoi, maMoi, tachId,
@@ -118,13 +118,10 @@ export default function BanHangQuay() {
   // Số liệu cũ của quầy đóng vẫn xem được ở ô "Xem quầy".
   const quayDong = useQuayDong();
   const quayMo = boQuayDong(CHI_NHANH);
-  useEffect(() => { if (quayDangDong(chiNhanh) && quayMo.length) setChiNhanh(quayMo[0]); }, [quayDong, chiNhanh]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Xem quầy khác (chỉ xem): danh sách hoá đơn / phiếu kho / hàng hoá lọc theo quầy chọn ở đây,
+  // Xem quầy khác (chỉ xem, chỉ Quản lý / Giám đốc): danh sách hoá đơn / phiếu kho / hàng hoá lọc theo quầy chọn ở đây,
   // KHÔNG đổi quầy đang bán. Đổi quầy đang bán thì quay về xem quầy mình.
   const [cnXemChon, setCnXem] = useState(null);
   useEffect(() => { setCnXem(null); }, [chiNhanh]);
-  const cnXem = cnXemChon === 'tat_ca' || CHI_NHANH.includes(cnXemChon) ? cnXemChon : chiNhanh;
-  const xemCn = (cn) => cnXem === 'tat_ca' || cn === cnXem;
   const [manHinh, setManHinh] = useState('ban');
   const [cheDo, setCheDo] = useState(() => docLuu('bhq-che-do', 'thuong'));
   const [inTuDong, setInTuDong] = useState(() => docLuu('bhq-in-tu-dong', '1') === '1');
@@ -201,6 +198,15 @@ export default function BanHangQuay() {
   // hoá đơn vẫn vào ca đó (tiền vào két) nhưng không tính doanh số cho người đó; không có ca thì tiền Giám đốc tự giữ.
   const banKhongCa = !!that && that.cap === 'gd';
   const xemQl = that ? quanLy && !xemNV : laGD; // được xem báo cáo / công nợ / nhật ký
+  // Nhân viên vào ca quầy nào thì ở đúng quầy đó: không xem / không đổi sang quầy khác; muốn đổi thì kết ca rồi
+  // chọn quầy lúc Vào ca. Máy đang nhớ quầy khác thì tự về quầy có ca của mình. Quản lý / Giám đốc vẫn đổi được.
+  const quayCaToi = that?.cap === 'nv' ? quayCuaCa(caMoDs, that.uid, chiNhanh) : null;
+  useEffect(() => {
+    if (quayCaToi) { if (quayCaToi !== chiNhanh) setChiNhanh(quayCaToi); return; }
+    if (quayDangDong(chiNhanh) && quayMo.length) setChiNhanh(quayMo[0]);
+  }, [quayDong, chiNhanh, quayCaToi]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cnXem = xemQl && (cnXemChon === 'tat_ca' || CHI_NHANH.includes(cnXemChon)) ? cnXemChon : chiNhanh;
+  const xemCn = (cn) => cnXem === 'tat_ca' || cn === cnXem;
   const soViec = viec.duyet.length + viec.ck.length + viec.ca.length;
   const napThat = async (mh = matHang) => {
     try {
@@ -1057,7 +1063,7 @@ export default function BanHangQuay() {
             {mucThat.map(([k, l, Ic]) => <button key={k} type="button" onClick={() => moMucThat(k)}><Ic size={18} /> {l}</button>)}
             <hr />
             <label className="kv-menu-cn">Chi nhánh
-              <select value={chiNhanh} onChange={(e) => { setChiNhanh(e.target.value); setTrang(0); }}>{quayMo.map((c) => <option key={c}>{c}</option>)}</select>
+              {xemQl ? <select value={chiNhanh} onChange={(e) => { setChiNhanh(e.target.value); setTrang(0); }}>{quayMo.map((c) => <option key={c}>{c}</option>)}</select> : <b>{chiNhanh}</b>}
             </label>
             <button type="button" onClick={() => moHop({ loai: 'thiet_lap_in' })}><Printer size={18} /> Thiết lập in</button>
             {!dienThoai && <button type="button" onClick={() => moHop({ loai: 'phim_tat' })}><EllipsisVertical size={18} /> Phím tắt</button>}
@@ -1068,7 +1074,7 @@ export default function BanHangQuay() {
         </div>
       )}
 
-      {['hh', 'ls', ...Object.keys(MAN_LOAI)].includes(manHinh) && <XemQuay chiNhanh={chiNhanh} cnXem={cnXem} onDoi={(cn) => setCnXem(cn === chiNhanh ? null : cn)} />}
+      {xemQl && ['hh', 'ls', ...Object.keys(MAN_LOAI)].includes(manHinh) && <XemQuay chiNhanh={chiNhanh} cnXem={cnXem} onDoi={(cn) => setCnXem(cn === chiNhanh ? null : cn)} />}
       {manHinh === 'hh' && <QlHangHoa that={!!that} matHang={hangCuaQuay(matHang, cnXem)} tonCN={cnXem === 'tat_ca' ? { ...tonCN, tat_ca: congTon(tonCN) } : tonCN} chiNhanh={cnXem} theKho={theKho.filter((t) => xemCn(t.chiNhanh))} dienThoai={dienThoai} laGD={laGD} onThem={() => setHop({ loai: 'them_hang' })} onSua={that ? (m) => setHop({ loai: 'sua_hang', cu: m }) : null} onMoMan={moManHinh} />}
       {manHinh === 'kh' && <KhachHang ds={khachDs} hoaDons={daBan.filter((h) => !h.mau)} noCua={noCua} dienThoai={dienThoai} />}
       {manHinh === 'tb' && <ThongBao ds={thongBao} daDoc={daDoc} onDoc={(id) => setDaDoc((x) => new Set(x).add(id))} onDocHet={() => setDaDoc(new Set(thongBao.map((t) => t.id)))} />}
@@ -1101,7 +1107,7 @@ export default function BanHangQuay() {
           onIn={(h) => setHop({ loai: 'bien_lai', hoaDon: h })}
           onHuy={(h) => setHop({ loai: 'huy_hd', hoaDon: h })} onChiaSe={chiaSe} onSaoChep={saoChepHd} onBan={() => { moManHinh('ban'); setDtMan('chon'); }} />
       )}
-      {manHinh === 'them' && <NhieuHon congNo={congNo.length} chiNhanh={chiNhanh} setChiNhanh={setChiNhanh} onMo={(k) => { moManHinh(k); if (k === 'ban') setDtMan('chon'); }} onHop={setHop}
+      {manHinh === 'them' && <NhieuHon congNo={congNo.length} chiNhanh={chiNhanh} setChiNhanh={xemQl ? setChiNhanh : null} onMo={(k) => { moManHinh(k); if (k === 'ban') setDtMan('chon'); }} onHop={setHop}
         laGD={laGD} laChu={laChu} xemNV={xemNV} setXemNV={setXemNV} onDatHang={datHang} mucThat={mucThat} onMucThat={moMucThat} anChuyen={!!that} soQuy={!!that && xemQl} khuyenMai={!!that && xemQl} traHang={!!that && coTraHang} />}
 
       {manHinh === 'no' && <CongNo ds={congNo} du={that ? noDb.du : null} onThu={(k) => setHop({ loai: 'thu_no', no: k })} />}
@@ -3416,7 +3422,7 @@ function NhieuHon({ congNo, chiNhanh, setChiNhanh, onMo, onHop, laGD, laChu, xem
     <main className="kvm-them kvm-trang-ql">
       <section className="kvm-the kvm-cua-hang">
         <div className="dau"><span className="logo">S</span><div><b>Sumi Bakery</b>
-          <label className="cn"><select value={chiNhanh} onChange={(e) => setChiNhanh(e.target.value)} aria-label="Chi nhánh">{boQuayDong(CHI_NHANH).map((c) => <option key={c}>{c}</option>)}</select><ChevronDown size={15} /></label></div></div>
+          {setChiNhanh ? <label className="cn"><select value={chiNhanh} onChange={(e) => setChiNhanh(e.target.value)} aria-label="Chi nhánh">{boQuayDong(CHI_NHANH).map((c) => <option key={c}>{c}</option>)}</select><ChevronDown size={15} /></label> : <span className="cn">{chiNhanh}</span>}</div></div>
         <button type="button" className="kvm-dong-mo" onClick={() => onHop({ loai: 'thiet_lap_in' })}><span>Thiết lập máy in</span><ChevronRight size={18} className="mui" /></button>
         {laChu && (
           <button type="button" className="kvm-dong-mo" onClick={() => setXemNV((v) => !v)}>
