@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, RefreshCw, Camera, Search, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, ListFilter, Check } from 'lucide-react';
 import { supabase } from '../../../lib/supabaseClient';
+import { layHetTrang } from '../../../lib/featureFlags';
 import { goi, chuLoi, anhVietQr, noiDungCk, NGAN_HANG, maMoi, tachId, linkAnh, linkAnhHoaDon, guiHangDoi, taiAnh, lapBanDoHang, themHangQuay, suaHangQuay, xoaHangQuay, vaoCa, nhanCa, traHangThat, lapPhieuQuy, huyChiKet, luuKm, batKm, thongKeKm } from './posThat';
 import { locXep, LOAI_KM, THU_KM, kmKhongChay, moTaKm, CHI_NHANH, maVachCode128, maInTem } from './banHangQuayLogic';
 
@@ -496,7 +497,7 @@ function GiaVon({ matHang }) {
   const [loi, setLoi] = useState('');
   const [dang, setDang] = useState(false);
   useEffect(() => {
-    supabase.from('pos_product_costs').select('*').then(({ data }) => {
+    layHetTrang(() => supabase.from('pos_product_costs').select('*').order('product_id').order('variant_id')).then(({ data }) => {
       const m = {};
       for (const r of data || []) { const h = matHang.find((x) => { const t = tachId(x); return t.product_id === r.product_id && (t.variant_id || null) === (r.variant_id || null); }); if (h) m[h.ma] = Number(r.cost); }
       setGv(m);

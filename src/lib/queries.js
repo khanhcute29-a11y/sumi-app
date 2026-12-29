@@ -4,6 +4,16 @@ import { branchForCategory, KEM_GROUP_CATEGORIES } from './cakePricing';
 import { newId } from './ids';
 import { broadcastEvent, BroadcastEvents, notifyOtherTabs } from './realtimeSync';
 import { playShipperReceiveSound } from './sound';
+import { layHetTrang } from './featureFlags';
+
+// Database trả TỐI ĐA 1000 dòng mỗi lần hỏi → bảng nào còn lớn dần thì phải hỏi từng trang,
+// không thì các dòng cuối tự mất mà không báo lỗi. taoTruyVan phải xếp theo cột KHÔNG TRÙNG (id) ở cuối.
+// Có người thêm dòng giữa 2 trang thì 1 dòng có thể về 2 lần → bỏ trùng theo id.
+async function layHet(taoTruyVan) {
+  const { data, error } = await layHetTrang(taoTruyVan);
+  if (error) throw error;
+  return data.length < 1000 ? data : [...new Map(data.map((r) => [r.id, r])).values()];
+}
 
 // Báo cho App.jsx biết cần đếm lại chấm đỏ thông báo ngay — không chờ Supabase Realtime
 // (bảng mới có thể chưa bật Realtime replication, khiến chấm đỏ bị kẹt tới khi tải lại trang).
@@ -83,9 +93,7 @@ export async function deleteStaffAccount(id, confirmFullName) {
 // ---- Customers ----
 
 export async function fetchCustomers() {
-  const { data, error } = await supabase.from('customers').select('*').order('created_at', { ascending: false });
-  if (error) throw error;
-  return data;
+  return layHet(() => supabase.from('customers').select('*').order('created_at', { ascending: false }).order('id'));
 }
 
 export async function findOrCreateCustomer({ name, phone, channel }) {
@@ -120,12 +128,12 @@ export async function updateCustomerProfile(id, { name, phone, address, taxCode,
 // ---- Products (menu + giá) ----
 
 export async function fetchProducts({ activeOnly } = {}) {
-  let q = supabase.from('products').select('*, product_variants(*)').order('created_at', { ascending: true });
-  // activeOnly = danh mục cho đơn hàng / bếp: bỏ hàng nhập từ KiotViet (pos_code) — hàng đó chỉ bán tại quầy.
-  if (activeOnly) q = q.eq('active', true).is('pos_code', null);
-  const { data, error } = await q;
-  if (error) throw error;
-  return data;
+  return layHet(() => {
+    let q = supabase.from('products').select('*, product_variants(*)').order('created_at', { ascending: true }).order('id');
+    // activeOnly = danh mục cho đơn hàng / bếp: bỏ hàng nhập từ KiotViet (pos_code) — hàng đó chỉ bán tại quầy.
+    if (activeOnly) q = q.eq('active', true).is('pos_code', null);
+    return q;
+  });
 }
 
 export async function addProductionLog({ productId, productName, qty, size, price, staffId, staffName, workDate, photoUrl }) {
@@ -257,8 +265,8 @@ async function ganDuLieuTaiChinh(orders) {
   if (!orders?.length) return orders || [];
   const ids = orders.map((o) => o.id);
   const [{ data: fin }, { data: gia }] = await Promise.all([
-    supabase.rpc('get_orders_financials_bulk', { p_order_ids: ids }),
-    supabase.rpc('get_order_item_prices_bulk', { p_order_ids: ids }),
+    layHetTrang(() => supabase.rpc('get_orders_financials_bulk', { p_order_ids: ids }).order('order_id')),
+    layHetTrang(() => supabase.rpc('get_order_item_prices_bulk', { p_order_ids: ids }).order('item_id')),
   ]);
   const finById = Object.fromEntries((fin || []).map((r) => [r.order_id, r]));
   const priceByItemId = Object.fromEntries((gia || []).map((r) => [r.item_id, r.unit_price]));
@@ -270,13 +278,14 @@ async function ganDuLieuTaiChinh(orders) {
 }
 
 export async function fetchOrders({ statuses, from, to, dateField = 'created_at', excludeOrderTypes } = {}) {
-  let q = supabase.from('orders').select(ORDER_SELECT).order('created_at', { ascending: false });
-  if (statuses?.length) q = q.in('status', statuses);
-  if (excludeOrderTypes?.length) q = q.not('order_type', 'in', `(${excludeOrderTypes.join(',')})`);
-  if (from) q = q.gte(dateField, `${from}T00:00:00+07:00`);
-  if (to) q = q.lte(dateField, `${to}T23:59:59.999+07:00`);
-  const { data, error } = await q;
-  if (error) throw error;
+  const data = await layHet(() => {
+    let q = supabase.from('orders').select(ORDER_SELECT).order('created_at', { ascending: false }).order('id');
+    if (statuses?.length) q = q.in('status', statuses);
+    if (excludeOrderTypes?.length) q = q.not('order_type', 'in', `(${excludeOrderTypes.join(',')})`);
+    if (from) q = q.gte(dateField, `${from}T00:00:00+07:00`);
+    if (to) q = q.lte(dateField, `${to}T23:59:59.999+07:00`);
+    return q;
+  });
   return ganDuLieuTaiChinh(data);
 }
 
@@ -765,9 +774,7 @@ export async function completeSemiFinishedToFinished({
 }
 
 export async function fetchFinishedGoodsStock() {
-  const { data, error } = await supabase.from('finished_goods_stock').select('*').order('updated_at', { ascending: false });
-  if (error) throw error;
-  return data;
+  return layHet(() => supabase.from('finished_goods_stock').select('*').order('updated_at', { ascending: false }).order('id'));
 }
 
 export async function fetchFinishedGoodsStockInLog(limit = 100) {
@@ -930,12 +937,10 @@ export async function fetchShiftLogs({ date } = {}) {
 }
 
 export async function fetchShiftLogsRange(fromDate, toDate) {
-  const { data, error } = await supabase
+  return layHet(() => supabase
     .from('shift_logs').select('*')
     .gte('work_date', fromDate).lte('work_date', toDate)
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return data;
+    .order('created_at', { ascending: false }).order('id'));
 }
 
 // Tách chuỗi "10.912,106.735" mà màn hình chấm công gửi lên thành hai số.

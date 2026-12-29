@@ -5,6 +5,7 @@
 import { openDB } from 'idb';
 import QRCode from 'qrcode';
 import { supabase } from '../../../lib/supabaseClient';
+import { layHetTrang } from '../../../lib/featureFlags'; // database trả tối đa 1000 dòng/lần → hỏi từng trang
 
 export const maMoi = () => (crypto.randomUUID ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); }));
@@ -227,7 +228,7 @@ function tinhLo(rows, bd, hsd = {}) {
   }
   return loCN;
 }
-const chonLo = () => supabase.from('pos_stock_lots').select('store_location, product_id, size, qty, expiry_at').gt('qty', 0).not('expiry_at', 'is', null).limit(5000);
+const chonLo = () => layHetTrang(() => supabase.from('pos_stock_lots').select('store_location, product_id, size, qty, expiry_at').gt('qty', 0).not('expiry_at', 'is', null).order('id'));
 
 // Nạp lại riêng lô (sau khi bán / làm phiếu) — nhẹ, không tải lại hoá đơn.
 export async function taiLo(matHang) {
@@ -242,18 +243,18 @@ export async function taiDuLieu(matHang, soNgay = 35) {
   const [caiDat, caMo, hdR, phieuR, noR, tonR, bgR, bgItemR, loR, hanR, kmR, thR] = await Promise.all([
     supabase.from('pos_settings').select('*'),
     supabase.from('pos_shifts').select('*').eq('status', 'open'),
-    supabase.from('pos_invoices').select('*, pos_invoice_lines(*)').gte('created_at', tu).order('created_at', { ascending: false }).limit(3000),
-    supabase.from('pos_stock_docs').select('*').gte('created_at', tu).order('created_at', { ascending: false }).limit(1000),
-    supabase.from('pos_debt_entries').select('customer_id, amount, entry_type, note, created_at, customers(name, phone)').order('created_at').limit(10000),
-    supabase.from('finished_goods_stock').select('product_id, size, qty, expiry_date, store_location, is_semi_finished').not('store_location', 'is', null).eq('is_semi_finished', false),
+    layHetTrang(() => supabase.from('pos_invoices').select('*, pos_invoice_lines(*)').gte('created_at', tu).order('created_at', { ascending: false }).order('id')),
+    layHetTrang(() => supabase.from('pos_stock_docs').select('*').gte('created_at', tu).order('created_at', { ascending: false }).order('id')),
+    layHetTrang(() => supabase.from('pos_debt_entries').select('customer_id, amount, entry_type, note, created_at, customers(name, phone)').order('created_at').order('id')),
+    layHetTrang(() => supabase.from('finished_goods_stock').select('product_id, size, qty, expiry_date, store_location, is_semi_finished').not('store_location', 'is', null).eq('is_semi_finished', false).order('id')),
     supabase.from('pos_price_lists').select('*').eq('active', true).order('name'),
-    supabase.from('pos_price_list_items').select('*'),
+    layHetTrang(() => supabase.from('pos_price_list_items').select('*').order('price_list_id').order('product_id').order('variant_id')),
     chonLo(),
-    supabase.from('pos_shelf_life').select('product_id, days'),
+    layHetTrang(() => supabase.from('pos_shelf_life').select('product_id, days').order('product_id')),
     // Chưa chạy SQL khuyến mại → bảng chưa có, coi như không có chương trình nào.
     supabase.from('pos_promotions').select('*').order('created_at', { ascending: false }).limit(300),
     // Chưa chạy SQL trả hàng → bảng chưa có, coi như chưa có phiếu trả nào.
-    supabase.from('pos_returns').select('*, pos_return_lines(*)').eq('status', 'xong').gte('created_at', tu).order('created_at', { ascending: false }).limit(1000),
+    layHetTrang(() => supabase.from('pos_returns').select('*, pos_return_lines(*)').eq('status', 'xong').gte('created_at', tu).order('created_at', { ascending: false }).order('id')),
   ]);
   for (const r of [caiDat, caMo, hdR, phieuR, noR, tonR]) if (r.error) throw new Error(r.error.message);
   const tonCN = {}; const hsd = {};

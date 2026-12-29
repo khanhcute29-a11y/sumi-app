@@ -11,6 +11,7 @@ import {
 // Rời máy bán hàng, quay về trang chủ app Sumi (nút "Bán tại quầy" ở màn Hôm nay mở vào đây).
 const veApp = () => { window.location.href = '/'; };
 import { supabase } from '../../../lib/supabaseClient';
+import { layHetTrang } from '../../../lib/featureFlags';
 import { useQuayDong, boQuayDong, quayDangDong } from '../../../lib/quayDong';
 import {
   CHI_NHANH, DANH_MUC, THU_KHAC_GOI_Y, LOAI_PHIEU, LY_DO_HUY, LY_DO_HUY_HD, LOAI_NOI_BO, LUAN_CHUYEN,
@@ -219,7 +220,7 @@ export default function BanHangQuay() {
     } catch (e) { nhan(`Không tải được dữ liệu quầy: ${chuLoi(e)}`); return null; }
   };
   const napNo = async () => {
-    const { data, error } = await supabase.from('pos_debt_entries').select('customer_id, amount, entry_type, note, created_at, customers(name, phone)').order('created_at').limit(10000);
+    const { data, error } = await layHetTrang(() => supabase.from('pos_debt_entries').select('customer_id, amount, entry_type, note, created_at, customers(name, phone)').order('created_at').order('id'));
     if (!error) setNoDb(congNoTuDb(data || []));
   };
 
@@ -244,7 +245,7 @@ export default function BanHangQuay() {
             if ((r.data || []).length < 1000) break;
           }
           if (!error && data.length) { sp = data; nguon = `${data.length} sản phẩm thật (chỉ đọc)`; }
-          const r = await supabase.from('customers').select('id,name,phone').eq('is_school', false).order('name').limit(500);
+          const r = await layHetTrang(() => supabase.from('customers').select('id,name,phone').eq('is_school', false).order('name').order('id'));
           kh = r.data;
           const pr = await supabase.from('profiles').select('id,full_name,role').eq('id', s.session.user.id).maybeSingle();
           ten = pr.data?.full_name || null;

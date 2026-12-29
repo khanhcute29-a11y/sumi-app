@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { layHetTrang } from './featureFlags';
 
 // HỒ SƠ NGÀY CỦA MỘT NHÂN SỰ — trả lời đúng câu hỏi của Giám đốc:
 // "hôm nay/khoảng này người này làm được gì, nhận đơn nào, giao tới đâu, có
@@ -67,8 +68,8 @@ export async function fetchDanhSachNhanSuKhoangNgay(tuNgay, denNgay) {
   const [hoSoRes, logRes] = await Promise.all([
     supabase.from('profiles').select('id, full_name, role, station, extra_roles')
       .eq('approved', true).neq('active', false).order('full_name'),
-    supabase.from('shift_logs').select('staff_id, type, work_date, late_minutes')
-      .gte('work_date', tuNgay).lte('work_date', denNgay),
+    layHetTrang(() => supabase.from('shift_logs').select('staff_id, type, work_date, late_minutes')
+      .gte('work_date', tuNgay).lte('work_date', denNgay).order('id')),
   ]);
   if (hoSoRes.error) throw hoSoRes.error;
   const logs = logRes.error ? [] : (logRes.data || []);
