@@ -1,6 +1,6 @@
--- QUẦY VĨNH PHÚ 41 BÁN THÊM (Giám đốc chốt 29/12/2026): bánh mặn ngọt như Vĩnh Phú 42 + Bánh canh 20K + ham bán lẻ.
+-- QUẦY VĨNH PHÚ 41 BÁN THÊM (Giám đốc chốt 30/12/2026, thay bản 29/12 chưa chạy): bánh mặn ngọt như Vĩnh Phú 42 + Bánh canh 20K + ham bán lẻ.
 -- Mỗi quầy 1 mã riêng như trước giờ: chép tên + giá đang bán ở Vĩnh Phú 42 sang mã 41MN… (41LT… là mã KiotViet cũ đã ẩn), không trừ kho (như món ăn của quầy).
--- KHÔNG lấy bánh kem, phụ kiện, ship. KHÔNG đụng hàng / tồn / giá của Vĩnh Phú 42, giữ nguyên các món ham cũ.
+-- KHÔNG lấy bánh lạnh, bánh kem, phụ kiện, ship. KHÔNG đụng hàng / tồn / giá của Vĩnh Phú 42, giữ nguyên các món ham cũ.
 -- Chạy lại nhiều lần được: mã đã có thì giữ nguyên tên / giá Giám đốc đã sửa trên app.
 begin;
 set local lock_timeout = '10s';
@@ -14,10 +14,10 @@ begin
     select pos_code, price as gia, coalesce(unit, 'cái') as dvt,
       -- bỏ đuôi "- VP42" / "-42" trong tên
       trim(regexp_replace(name, '\s*-?\s*(VP\s?)?42\s*$', '', 'i')) as ten,
-      case pos_group when '42Bánh lạnh' then 'Bánh lạnh' when '42Bông Lan' then 'Bông lan' else 'Bánh mì' end as nhom
+      case pos_group when '42Bông Lan' then 'Bông lan' else 'Bánh mì' end as nhom
     from public.products
     where pos_code is not null and pos_quay is null and active and not pos_an
-      and (pos_group in ('42Bánh mì', '42Bánh lạnh', '42Bông Lan') or (pos_group = 'Bánh mì' and name ~* 'VP\s?42'))
+      and (pos_group in ('42Bánh mì', '42Bông Lan') or (pos_group = 'Bánh mì' and name ~* 'VP\s?42'))
   ) n
   order by ten, gia, pos_code;                 -- 2 mã trùng tên + giá (Su que 30K) → lấy 1
 
@@ -40,8 +40,8 @@ begin
 end $them$;
 
 insert into public.migration_runs(migration_key, status, finished_at, notes)
-values ('202612291000_vp41_them_banh_man_ngot', 'completed', now(),
-  'Quầy Vĩnh Phú 41: thêm bánh mặn ngọt như Vĩnh Phú 42, Bánh canh 20K, vỏ ham + nhân bán lẻ.')
+values ('202612301000_vp41_them_banh_man_ngot_khong_banh_lanh', 'completed', now(),
+  'Quầy Vĩnh Phú 41: thêm bánh mặn ngọt như Vĩnh Phú 42 (không bánh lạnh), Bánh canh 20K, vỏ ham + nhân bán lẻ.')
 on conflict (migration_key) do update set status = 'completed', finished_at = now(), notes = excluded.notes;
 
 commit;
