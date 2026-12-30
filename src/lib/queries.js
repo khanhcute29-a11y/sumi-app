@@ -15,6 +15,15 @@ async function layHet(taoTruyVan) {
   return data.length < 1000 ? data : [...new Map(data.map((r) => [r.id, r])).values()];
 }
 
+// Lấy dữ liệu đi kèm nhiều đơn (tim, ghi chú). Mã đơn nằm trong đường link: hơn ~1000 đơn là link quá dài,
+// máy chủ báo lỗi 400 và mất sạch kết quả → nhiều đơn thì lấy cả bảng theo trang (nhẹ hơn chia nhỏ nhiều lần hỏi).
+// taoTruyVan() phải có cột id và xếp theo id.
+export async function layKemDon(orderIds, taoTruyVan) {
+  if (orderIds.length <= 150) return layHet(() => taoTruyVan().in('order_id', orderIds));
+  const can = new Set(orderIds);
+  return (await layHet(taoTruyVan)).filter((r) => can.has(r.order_id));
+}
+
 // Báo cho App.jsx biết cần đếm lại chấm đỏ thông báo ngay — không chờ Supabase Realtime
 // (bảng mới có thể chưa bật Realtime replication, khiến chấm đỏ bị kẹt tới khi tải lại trang).
 function notifyBadgesChanged() {
@@ -484,10 +493,9 @@ export async function fetchOrderNotes(orderId) {
 // trong danh sách, không tải nội dung bình luận (nhẹ hơn fetchOrderNotes).
 export async function fetchOrderNoteCounts(orderIds) {
   if (!orderIds || orderIds.length === 0) return {};
-  const { data, error } = await supabase.from('order_notes').select('order_id').in('order_id', orderIds);
-  if (error) throw error;
+  const data = await layKemDon(orderIds, () => supabase.from('order_notes').select('id, order_id').order('id'));
   const counts = {};
-  (data || []).forEach((r) => { counts[r.order_id] = (counts[r.order_id] || 0) + 1; });
+  data.forEach((r) => { counts[r.order_id] = (counts[r.order_id] || 0) + 1; });
   return counts;
 }
 

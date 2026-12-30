@@ -1,6 +1,6 @@
 import { supabase } from './supabaseClient';
 import { ORDER_FLOWS } from '../data/orderCatalogs';
-import { createAssignedTasks, fetchApprovalRequests, resolveApprovalRequest, exemptTask, fetchShiftSchedule, fetchShiftConfigs } from './queries';
+import { createAssignedTasks, fetchApprovalRequests, resolveApprovalRequest, exemptTask, fetchShiftSchedule, fetchShiftConfigs, layKemDon } from './queries';
 import { localDateStr, mondayOf, weekDates } from './date';
 
 const STATIONS = [
@@ -681,10 +681,9 @@ export async function fetchWeeklyScheduleAllStations() {
 // ---- Thả tim đơn hàng (đánh dấu đã xem) ----
 export async function fetchOrderHearts(orderIds) {
   if (!orderIds || orderIds.length === 0) return {};
-  const { data, error } = await supabase.from('order_hearts').select('order_id, staff_id, staff_name').in('order_id', orderIds);
-  if (error) throw error;
+  const data = await layKemDon(orderIds, () => supabase.from('order_hearts').select('id, order_id, staff_id, staff_name').order('id'));
   const byOrder = {};
-  (data || []).forEach((h) => {
+  data.forEach((h) => {
     if (!byOrder[h.order_id]) byOrder[h.order_id] = [];
     byOrder[h.order_id].push(h);
   });
