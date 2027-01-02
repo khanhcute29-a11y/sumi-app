@@ -432,10 +432,10 @@ export default function BanHangQuay() {
   };
   const suaHd = (fn) => setHds((ds) => ds.map((h) => (h.id === hd.id ? fn(h) : h)));
   const sua = (thay) => suaHd((h) => ({ ...h, ...thay }));
-  const nhan = (msg, hoaDon = null) => {
+  const nhan = (msg, hoaDon = null, lau = 0) => {
     clearTimeout(baoHen.current);
     setBao({ msg, hoaDon });
-    baoHen.current = setTimeout(() => setBao(null), hoaDon ? 6000 : 2600);
+    baoHen.current = setTimeout(() => setBao(null), lau || (hoaDon ? 6000 : 2600));
   };
   // Giám đốc đang mở màn này thì tin huỷ món, thiếu két… hiện ngay (màn khác của app do App.jsx lo).
   const nhanRef = useRef(null);
@@ -447,7 +447,7 @@ export default function BanHangQuay() {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_profile_id=eq.${uidGD}` }, (p) => {
         const n = p.new;
         if (n?.notification_type !== 'pos_ban_hang') return;
-        playOnce(`pos:${n.id}`, () => { playNotificationSound(n.sound_key); nhanRef.current?.([n.title, n.body].filter(Boolean).join(' · ')); });
+        playOnce(`pos:${n.id}`, () => { playNotificationSound(n.sound_key); nhanRef.current?.([n.title, n.body].filter(Boolean).join(' · '), null, 12000); });
       }).subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [uidGD]);
