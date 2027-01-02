@@ -140,3 +140,4 @@
 /* Đang xem 1 đơn / chọn món trên điện thoại: giấu thanh dưới cho rộng chỗ */
 .bhq:has(.db.dt .db-dau) .kvm-nav{display:none}
 @media (max-width:380px){.db-chan .hang{gap:6px}.db-chan .hang .db-nut{padding:0 4px;font-size:14.5px!important;min-width:0}.db-chan .hang svg{display:none}}
+.bct-huy{align-items:flex-start!important}.bct-huy small{display:block;color:#6b7280;margin-top:2px;font-weight:400}

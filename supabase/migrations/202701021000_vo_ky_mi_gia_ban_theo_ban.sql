@@ -241,10 +241,17 @@ begin
     raise exception 'Món này chỉ còn % phần chưa trả tiền — phần đã trả thì huỷ hoá đơn trước', v_m.sl - v_m.huy_sl - v_m.da_tra;
   end if;
   update public.pos_don_mon set huy_sl = huy_sl + p_sl,
-    huy = huy || jsonb_build_object('id', p_khoa, 'sl', p_sl, 'ly_do', v_ly, 'ten', public.pos_ten_toi(), 'luc', now()) where id = p_mon;
+    huy = huy || jsonb_build_object('id', p_khoa, 'sl', p_sl, 'ly_do', v_ly, 'ten', public.pos_ten_toi(), 'luc', now(), 'da_ra', v_m.da_ra) where id = p_mon;
   update public.pos_don_ban set cap_nhat = now() where id = p_don;
   perform public.pos__ghi_nhat_ky(v_d.store_location, 'huy_mon_ban', v_d.ma, jsonb_build_object('ban', public.pos__don_ten(p_don),
     'mon', v_m.ten, 'sl', p_sl, 'gia', v_m.gia, 'da_ra', v_m.da_ra, 'ly_do', v_ly));
+  -- Bấm nhầm sửa ngay (chưa ra món, trong 2 phút) thì chỉ ghi lại; còn lại báo Giám đốc liền.
+  if v_m.da_ra or v_m.created_at < now() - interval '2 minutes' then
+    perform public.pos__bao_sep('pos-huy-mon:' || p_khoa,
+      '⚠️ Huỷ món ' || case when v_m.da_ra then 'ĐÃ RA ' else '' end || to_char(p_sl * v_m.gia, 'FM999G999G990') || 'đ — ' || v_d.store_location,
+      public.pos_ten_toi() || ' huỷ ' || p_sl || ' ' || v_m.ten || ' · ' || public.pos__don_ten(p_don) || ' (đơn ' || v_d.ma || '). Lý do: ' || v_ly,
+      p_don, 'warning');
+  end if;
   return public.pos__don_xem(p_don);
 end $$;
 
@@ -301,11 +308,18 @@ begin
   if length(v_ly) < 2 then raise exception 'Ghi lý do huỷ đơn'; end if;
   select jsonb_agg(jsonb_build_object('mon', ten, 'sl', sl - huy_sl - da_tra, 'da_ra', da_ra)), sum((sl - huy_sl - da_tra) * gia) into v_ds, v_tien
     from public.pos_don_mon where don_id = p_don and sl - huy_sl - da_tra > 0;
-  update public.pos_don_mon set huy = huy || jsonb_build_object('id', gen_random_uuid(), 'sl', sl - huy_sl - da_tra, 'ly_do', v_ly, 'ten', public.pos_ten_toi(), 'luc', now()),
+  update public.pos_don_mon set huy = huy || jsonb_build_object('id', gen_random_uuid(), 'sl', sl - huy_sl - da_tra, 'ly_do', v_ly, 'ten', public.pos_ten_toi(), 'luc', now(), 'da_ra', da_ra),
     huy_sl = sl - da_tra where don_id = p_don and sl - huy_sl - da_tra > 0;
   update public.pos_don_ban set trang_thai = case when exists (select 1 from public.pos_don_mon where don_id = p_don and da_tra > 0) then 'xong' else 'huy' end,
     ly_do_huy = v_ly, dong_luc = now(), dong_boi_ten = public.pos_ten_toi(), cap_nhat = now() where id = p_don;
   perform public.pos__ghi_nhat_ky(v.store_location, 'huy_don_ban', v.ma, jsonb_build_object('ban', public.pos__don_ten(p_don), 'ly_do', v_ly, 'tong', coalesce(v_tien, 0), 'mon', coalesce(v_ds, '[]')));
+  if v_ds is not null then
+    perform public.pos__bao_sep('pos-huy-don:' || p_don,
+      '⚠️ Huỷ đơn ' || to_char(v_tien, 'FM999G999G990') || 'đ — ' || v.store_location,
+      public.pos_ten_toi() || ' huỷ ' || public.pos__don_ten(p_don) || ' (đơn ' || v.ma || '): '
+        || (select string_agg((x->>'sl') || ' ' || (x->>'mon') || case when (x->>'da_ra')::boolean then ' (đã ra)' else '' end, ', ') from jsonb_array_elements(v_ds) x)
+        || '. Lý do: ' || v_ly, p_don, 'warning');
+  end if;
   return public.pos__don_xem(p_don);
 end $$;
 
@@ -450,6 +464,84 @@ do $kiem$ begin
     raise exception 'Thiếu món / bàn / quầy — chưa đổi gì cả, báo lại để kiểm';
   end if;
 end $kiem$;
+
+-- ───────── Đếm két: quầy bán chung ca thì ca nào cũng phải có người đếm ─────────
+-- Ca trước hết giờ máy tự kết mà chưa ai đếm → người vào ca sau phải đếm. Số đếm ghi thẳng vào ca trước,
+-- thiếu thì báo Giám đốc đúng ca đó (kèm tên người giữ két và người đếm), không dồn sang ca sau.
+create or replace function public.pos__dem_ca_truoc(p_shift uuid, p_dem numeric)
+returns public.pos_shifts language plpgsql security definer set search_path = public as $$
+declare v public.pos_shifts; f text := 'FM999G999G990';
+begin
+  update public.pos_shifts set counted_cash = p_dem, diff = p_dem - expected_cash,
+    note = concat_ws(' · ', note, public.pos_ten_toi() || ' đếm két lúc vào ca sau')
+    where id = p_shift and status = 'closed' and counted_cash is null returning * into v;
+  if v.id is null then raise exception 'Ca trước vừa có người đếm két — bấm Vào ca lại'; end if;
+  perform public.pos__ghi_nhat_ky(v.store_location, 'dem_ca_truoc', v.code, jsonb_build_object('he_thong', v.expected_cash, 'dem', p_dem, 'chenh', v.diff));
+  if v.diff <> 0 then
+    perform public.pos__bao_sep('pos-dem-ca-truoc:' || v.id,
+      '⚠️ ' || case when v.diff < 0 then 'Thiếu két ' else 'Dư két ' end || to_char(abs(v.diff), f) || 'đ — ' || v.store_location,
+      'Ca ' || v.code || ' do ' || coalesce(v.opened_by_name, '') || ' giữ két: máy tính ' || to_char(v.expected_cash, f) || 'đ, '
+        || public.pos_ten_toi() || ' vào ca sau đếm được ' || to_char(p_dem, f) || 'đ.', v.id, 'warning');
+  end if;
+  return v;
+end $$;
+revoke all on function public.pos__dem_ca_truoc(uuid, numeric) from public, anon, authenticated;
+
+do $sua$
+declare
+  v_ham text := pg_get_functiondef('public.pos_vao_ca_v2(text, numeric, text, text)'::regprocedure);
+  v_cu constant text := 'v_truoc := public.pos__ket_ca_truoc(p_store);';
+  v_moi constant text := $moi$v_truoc := public.pos__ket_ca_truoc(p_store);
+  if v_set.theo_ban and v_truoc.id is not null and v_truoc.counted_cash is null then
+    if p_opening_cash is null then
+      raise exception 'Ca trước của % chưa ai đếm két — đếm tiền mặt trong két rồi nhập số đếm được', coalesce(v_truoc.opened_by_name, 'người trước');
+    end if;
+    -- Thiếu vì đã chi tiền (có ghi chi gì) thì đi đường phiếu chi bên dưới.
+    if v_ly is null or round(p_opening_cash) >= v_truoc.expected_cash then
+      v_truoc := public.pos__dem_ca_truoc(v_truoc.id, round(p_opening_cash));
+    end if;
+  end if;$moi$;
+begin
+  if position('pos__dem_ca_truoc' in v_ham) = 0 then
+    if (length(v_ham) - length(replace(v_ham, v_cu, ''))) / length(v_cu) <> 1 then
+      raise exception 'Hàm pos_vao_ca_v2 khác bản đã biết — chưa đổi gì cả';
+    end if;
+    execute replace(v_ham, v_cu, v_moi);
+  end if;
+end $sua$;
+
+-- ───────── Báo cáo: tách tiền Võ Kí với bánh & món khác + danh sách món đã huỷ ─────────
+create or replace function public.pos_bao_cao_ban(p_store text, p_from timestamptz, p_to timestamptz)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare v_cap text := public.pos_cap_do(); v jsonb;
+begin
+  if v_cap is null or v_cap not in ('gd', 'ql') then raise exception 'Chỉ Quản lý / Giám đốc xem báo cáo'; end if;
+  if not exists (select 1 from public.pos_settings where theo_ban and (p_store is null or store_location = p_store)) then return null; end if;
+  with ok as (select id, total - vat_amount - other_fee as thuan from public.pos_invoices
+      where status = 'xong' and (p_store is null or store_location = p_store) and created_at >= p_from and created_at < p_to),
+    ln as (select l.*, ok.thuan, sum(l.line_total) over (partition by l.invoice_id) as tong,
+        coalesce(p.pos_group = 'Võ Kí Mì Gia' or p.pos_code like '41VK%', false) as vk
+      from public.pos_invoice_lines l join ok on ok.id = l.invoice_id left join public.products p on p.id = l.product_id),
+    -- Giảm giá cả hoá đơn chia theo tỉ lệ tiền từng món → cộng 2 phần luôn bằng doanh thu thuần.
+    g as (select coalesce(round(sum(thuan * line_total / nullif(tong, 0)) filter (where vk)), 0) as vk_tien,
+        coalesce(sum(qty) filter (where vk), 0) as vk_sl, count(distinct invoice_id) filter (where vk) as vk_hd,
+        coalesce(sum(qty) filter (where not vk), 0) as k_sl, count(distinct invoice_id) filter (where not vk) as k_hd from ln),
+    h as (select m.ten as mon, m.gia, d.ma, d.id as don_id, x from public.pos_don_mon m join public.pos_don_ban d on d.id = m.don_id,
+        jsonb_array_elements(m.huy) x where (p_store is null or d.store_location = p_store)
+          and (x->>'luc')::timestamptz >= p_from and (x->>'luc')::timestamptz < p_to)
+  select jsonb_build_object(
+    'nhom', jsonb_build_array(
+      jsonb_build_object('ten', 'Võ Kí Mì Gia', 'tien', g.vk_tien, 'sl', g.vk_sl, 'so_hd', g.vk_hd),
+      jsonb_build_object('ten', 'Bánh & món khác', 'tien', (select coalesce(sum(thuan), 0) from ok) - g.vk_tien, 'sl', g.k_sl, 'so_hd', g.k_hd)),
+    'huy_sl', (select coalesce(sum((x->>'sl')::int), 0) from h), 'huy_tien', (select coalesce(sum((x->>'sl')::int * gia), 0) from h),
+    'huy', (select coalesce(jsonb_agg(t.j order by t.luc desc), '[]') from (
+        select (x->>'luc')::timestamptz as luc, jsonb_build_object('mon', mon, 'sl', (x->>'sl')::int, 'tien', (x->>'sl')::int * gia,
+          'ly_do', x->>'ly_do', 'ten', x->>'ten', 'luc', x->>'luc', 'da_ra', coalesce((x->>'da_ra')::boolean, false),
+          'don', public.pos__don_ten(don_id) || ' · ' || ma) as j from h order by 1 desc limit 50) t)) into v from g;
+  return v;
+end $$;
+revoke all on function public.pos_bao_cao_ban(text, timestamptz, timestamptz) from public, anon;
+grant execute on function public.pos_bao_cao_ban(text, timestamptz, timestamptz) to authenticated;
 
 insert into public.migration_runs(migration_key, status, finished_at, notes)
 values ('202701021000_vo_ky_mi_gia_ban_theo_ban', 'completed', now(),

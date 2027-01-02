@@ -108,7 +108,7 @@ function ghiNhapCa(d) {
   try { if (d) localStorage.setItem(KHOA_NHAP_CA, JSON.stringify({ ...d, luc: Date.now() })); else localStorage.removeItem(KHOA_NHAP_CA); } catch { /* bỏ qua */ }
 }
 
-export function MoCa({ caChung = false, chiNhanh, dsQuay, onDoiChiNhanh, nguoi, onMo, onVeApp, onDong, onTaiLai }) {
+export function MoCa({ caChung = false, chiNhanh, dsQuay, onDoiChiNhanh, nguoi, uid, quanLy = false, onDemKet, onMo, onVeApp, onDong, onTaiLai }) {
   const [tien, setTien] = useState('');
   const [lyDoChi, setLyDoChi] = useState(''); // két ít hơn ca trước vì đã chi tiền ra — ghi rõ chi gì
   const [anh, setAnh] = useState(null);
@@ -119,6 +119,7 @@ export function MoCa({ caChung = false, chiNhanh, dsQuay, onDoiChiNhanh, nguoi, 
   const [truoc, setTruoc] = useState(null);
   const [hoiRoi, setHoiRoi] = useState(false); // đã nhập mà chưa bấm Vào ca, lại bấm thoát → nhắc 1 lần
   const [demLai, setDemLai] = useState(false); // như KiotViet: không bắt nhập tiền đầu ca, muốn đếm lại thì mở ô nhập
+  const [caTruoc, setCaTruoc] = useState(null);
   const nhap = useRef({});
   const oLoi = useRef(null);
   const luuNhap = (p) => { nhap.current = { ...nhap.current, ...p, store: chiNhanh }; ghiNhapCa(nhap.current); setHoiRoi(false); };
@@ -129,10 +130,21 @@ export function MoCa({ caChung = false, chiNhanh, dsQuay, onDoiChiNhanh, nguoi, 
     nhap.current = nh || { store: chiNhanh };
     setTruoc(null); setTien(nh?.tien ?? ''); setAnh(nh?.anh || null); setLoi(''); setLyDoChi(nh?.lyDo || ''); setHoiRoi(false);
     setDemLai(!!(nh?.tien ?? ''));
-    goi('pos_tien_dau_ca', { p_store: chiNhanh }).then((r) => { if (!huy && r?.co) setTruoc(r); }).catch(() => {});
+    setCaTruoc(null);
+    goi('pos_tien_dau_ca', { p_store: chiNhanh }).then(async (r) => {
+      if (huy || !r?.co) return;
+      setTruoc(r);
+      if (!caChung || !r.chua_dem) return;
+      const { data } = await supabase.from('pos_shifts').select('*').eq('code', r.ca);
+      if (!huy) setCaTruoc((data || []).find((c) => c.code === r.ca) || null);
+    }).catch(() => {});
     return () => { huy = true; };
-  }, [chiNhanh]);
-  const lech = truoc && demLai && tien !== '' ? Number(tien) - Number(truoc.so) : 0;
+  }, [chiNhanh, caChung]);
+  // Quầy bán chung ca: ca trước chưa ai đếm thì người vào ca phải đếm — thiếu tiền mới biết thiếu ở ca nào.
+  const batDem = caChung && !!truoc?.chua_dem;
+  const moDem = demLai || batDem;
+  const demDuoc = batDem && caTruoc?.auto_closed === 'het_gio' && (quanLy || caTruoc.opened_by === uid) && Date.now() - new Date(caTruoc.closed_at).getTime() < 3 * 3600000;
+  const lech = truoc && moDem && tien !== '' ? Number(tien) - Number(truoc.so) : 0;
   const chonAnh = async (f) => {
     setDangAnh(true); setLoi('');
     try { const a = await taiAnh(f, 'ket'); setAnh(a); luuNhap({ anh: a }); } catch (e) { setLoi(`Không tải được ảnh: ${chuLoi(e)}`); }
@@ -144,10 +156,11 @@ export function MoCa({ caChung = false, chiNhanh, dsQuay, onDoiChiNhanh, nguoi, 
     fn?.();
   };
   const mo = async () => {
-    const ly = lech < 0 ? lyDoChi.trim() : '';
+    const ly = batDem || lech < 0 ? lyDoChi.trim() : '';
     if (ly && ly.length < 3) { setLoi('Ghi rõ đã chi tiền làm gì (ít nhất vài chữ)'); return; }
+    if (batDem && tien === '') { setLoi('Đếm tiền mặt trong két rồi nhập vào ô ở trên'); return; }
     setDang(true); setLoi('');
-    try { const r = await vaoCa({ store: chiNhanh, tien: demLai ? tien : '', anh, lyDoChi: ly, duPhong: truoc?.so }); ghiNhapCa(null); onMo(r); } catch (e) {
+    try { const r = await vaoCa({ store: chiNhanh, tien: moDem ? tien : '', anh, lyDoChi: ly, duPhong: truoc?.so }); ghiNhapCa(null); onMo(r); } catch (e) {
       const m = chuLoi(e); setLoi(m); setDang(false);
       if (/đang mở/.test(m)) onTaiLai?.(); // người khác vừa vào ca ở máy khác → tải lại để hiện ca của họ
     }
@@ -158,14 +171,14 @@ export function MoCa({ caChung = false, chiNhanh, dsQuay, onDoiChiNhanh, nguoi, 
       <ChonQuay chiNhanh={chiNhanh} dsQuay={dsQuay} onDoi={dang ? null : onDoiChiNhanh} />
       <p className="bhq-ghi">Chào {nguoi}. Bấm Vào ca là bán được. {caChung ? 'Cả quầy bán chung ca và két này, ai thu tiền thì hoá đơn ghi tên người đó.' : 'Mọi hoá đơn trong ca tính doanh số cho bạn.'}</p>
       <div className="mc-dau">
-        <div><span>Tiền đầu ca</span><b>{so(truoc ? truoc.so : 0)}</b></div>
+        <div><span>Tiền đầu ca</span><b>{batDem ? 'Chưa đếm' : so(truoc ? truoc.so : 0)}</b></div>
         <small>{truoc
-          ? <>Két ca trước <b>{truoc.ca}</b>{truoc.ten ? ` (${truoc.ten})` : ''} để lại lúc {ngayGio(truoc.luc)}{truoc.chua_dem ? ' — chưa ai đếm két, máy tự tính' : ''}. Không cần nhập, máy tự lấy số này.</>
+          ? <>Két ca trước <b>{truoc.ca}</b>{truoc.ten ? ` (${truoc.ten})` : ''} để lại lúc {ngayGio(truoc.luc)}{truoc.chua_dem ? (batDem ? ' — chưa ai đếm két' : ' — chưa ai đếm két, máy tự tính') : ''}. {batDem ? <b>Đếm đúng số tiền đang có trong két rồi mới vào ca được.</b> : 'Không cần nhập, máy tự lấy số này.'}</>
           : 'Chưa có ca trước — máy tính két từ 0. Không cần nhập.'}</small>
-        {!demLai && <button type="button" className="mc-dem" onClick={() => setDemLai(true)}>Đếm lại két / nhập số khác</button>}
+        {!moDem && <button type="button" className="mc-dem" onClick={() => setDemLai(true)}>Đếm lại két / nhập số khác</button>}
       </div>
-      {lech > 0 && <p className="kv-loi" role="alert">Bạn nhập nhiều hơn ca trước {so(lech)}. Vẫn vào ca được, nhưng máy giữ số ca trước và báo Giám đốc kiểm lại.</p>}
-      {lech < 0 && (
+      {!batDem && lech > 0 && <p className="kv-loi" role="alert">Bạn nhập nhiều hơn ca trước {so(lech)}. Vẫn vào ca được, nhưng máy giữ số ca trước và báo Giám đốc kiểm lại.</p>}
+      {!batDem && lech < 0 && (
         <div className="mc-chi">
           <p><b>Két ít hơn ca trước {so(-lech)}.</b> Vẫn vào ca được. Nếu có người đã <b>chi tiền ra</b> lúc chưa ai vào ca (mua đồ, trả tiền ship…), ghi rõ ở đây — máy ghi thành phiếu chi {so(-lech)}, két ca bạn tính đúng {so(tien)}.</p>
           <textarea className="bhq-o" rows={2} maxLength={300} value={lyDoChi} onChange={(e) => { setLyDoChi(e.target.value); luuNhap({ lyDo: e.target.value }); }}
@@ -173,9 +186,12 @@ export function MoCa({ caChung = false, chiNhanh, dsQuay, onDoiChiNhanh, nguoi, 
           <small>{lyDoChi.trim() ? 'Giám đốc sẽ nhận báo phiếu chi này.' : 'Để trống: máy tính két theo ca trước, cuối ca sẽ thấy thiếu và báo Giám đốc.'}</small>
         </div>
       )}
-      {demLai && <label className="bhq-nhan">Tiền mặt đếm được trong két (không bắt buộc)<input className="bhq-o lon" autoFocus inputMode="numeric" value={tien ? so(tien) : tien} placeholder={truoc ? so(truoc.so) : '0'} onChange={(e) => { const v = soTien(e.target.value); setTien(v); luuNhap({ tien: v }); }} /></label>}
+      {moDem && <label className="bhq-nhan">Tiền mặt đếm được trong két {batDem ? '(bắt buộc)' : '(không bắt buộc)'}<input className="bhq-o lon" autoFocus={demLai} inputMode="numeric" value={tien ? so(tien) : tien} placeholder={batDem ? 'Nhập số đếm được' : truoc ? so(truoc.so) : '0'} onChange={(e) => { const v = soTien(e.target.value); setTien(v); luuNhap({ tien: v }); }} /></label>}
+      {batDem && <label className="bhq-nhan">Đã lấy tiền trong két chi gì chưa ghi phiếu? (không có thì để trống)
+        <input className="bhq-o" value={lyDoChi} maxLength={300} onChange={(e) => { setLyDoChi(e.target.value); luuNhap({ lyDo: e.target.value }); }} placeholder="VD: mua đá, trả tiền ship" /></label>}
       <ChupAnh path={anh} dang={dangAnh} onChon={chonAnh} chu="Chụp ảnh két tiền (không bắt buộc)" />
       <div ref={oLoi}><Loi chu={loi} /></div>
+      {demDuoc && <button type="button" className="bhq-nut phu" style={{ width: '100%', marginTop: 8 }} onClick={() => onDemKet?.(caTruoc)}>Không bán nữa, chỉ đếm két rồi về</button>}
       {hoiRoi && <p className="kv-loi mc-chua-vao" role="alert"><b>Bạn CHƯA vào ca.</b> Số tiền và ảnh đã giữ lại — bấm nút xanh <b>"Vào ca · bắt đầu bán"</b> để bắt đầu bán. Bấm "Vẫn thoát" nếu muốn ra ngoài.</p>}
     </HopT>
   );
@@ -784,15 +800,20 @@ export function BaoCaoThat({ chiNhanh, laGD, dienThoai }) {
   const [tatCa, setTatCa] = useState(false);
   const [bc, setBc] = useState(null);
   const [loi, setLoi] = useState('');
+  const [bcBan, setBcBan] = useState(null); // quầy bán theo bàn: tách tiền Võ Kí + món đã huỷ
   useEffect(() => {
-    setBc(null); setLoi('');
+    let bo = false;
+    setBc(null); setBcBan(null); setLoi('');
     let a; let b;
     if (ky === 'tuy_chinh') {
       if (!tu || !den) { setLoi('Chọn đủ từ ngày và đến ngày'); return; }
       if (tu > den) { setLoi('"Từ ngày" phải trước hoặc bằng "Đến ngày"'); return; }
       a = dauNgay(tu); b = dauNgay(den) + 86400000; // tính trọn ngày cuối
     } else [a, b] = khoangKy(ky);
-    goi('pos_bao_cao', { p_store: tatCa ? null : chiNhanh, p_from: new Date(a).toISOString(), p_to: new Date(b).toISOString() }).then(setBc).catch((e) => setLoi(chuLoi(e)));
+    const p = { p_store: tatCa ? null : chiNhanh, p_from: new Date(a).toISOString(), p_to: new Date(b).toISOString() };
+    goi('pos_bao_cao', p).then((r) => { if (!bo) setBc(r); }).catch((e) => { if (!bo) setLoi(chuLoi(e)); });
+    goi('pos_bao_cao_ban', p).then((r) => { if (!bo) setBcBan(r); }).catch(() => {}); // máy chủ chưa có hàm này thì ẩn phần này
+    return () => { bo = true; };
   }, [ky, tu, den, chiNhanh, tatCa]);
   const doiTruoc = bc ? bc.doanh_thu - bc.ky_truoc.doanh_thu : 0;
   const maxGio = useMemo(() => Math.max(1, ...(bc?.theo_gio || []).map((g) => Number(g.tien))), [bc]);
@@ -820,6 +841,24 @@ export function BaoCaoThat({ chiNhanh, laGD, dienThoai }) {
           {laGD && <div><small>Lãi gộp</small><b>{so(bc.doanh_thu - bc.gia_von)}</b><small>{bc.chua_co_gia_von ? `${bc.chua_co_gia_von} món chưa có giá vốn` : 'giá vốn đủ'}</small></div>}
           <div><small>Huỷ hoá đơn</small><b className={bc.so_huy ? 'do' : ''}>{bc.so_huy}</b><small>{so(bc.tien_huy_hd)}</small></div>
         </div>
+        {bcBan && (
+          <div className="bct-2">
+            <section className="bhq-bang">
+              <h4>Võ Kí và bánh</h4>
+              {(bcBan.nhom || []).map((n) => <R key={n.ten} t={`${n.ten} · ${so(n.sl)} phần · ${n.so_hd} HĐ`} v={so(n.tien)} />)}
+              <p className="bhq-ghi">Cộng lại đúng bằng doanh thu thuần. Hoá đơn có cả mì và bánh thì tính ở cả hai dòng.</p>
+            </section>
+            <section className="bhq-bang">
+              <h4>Món đã huỷ ở bàn</h4>
+              {bcBan.huy_sl > 0 && <R t={`Tổng ${so(bcBan.huy_sl)} phần`} v={so(bcBan.huy_tien)} am lon />}
+              {(bcBan.huy || []).map((h, i) => (
+                <div key={i} className="bct-huy"><span>{h.sl} × {h.mon}{h.da_ra ? <b className="do"> đã ra món</b> : null}<small>{h.ten} · {ngayGio(h.luc)} · {h.don} · {h.ly_do}</small></span><b className="do">{so(h.tien)}</b></div>
+              ))}
+              {(bcBan.huy || []).length >= 50 && <p className="bhq-ghi">Chỉ hiện 50 lần gần nhất.</p>}
+              {!bcBan.huy_sl && <p className="bhq-rong">Không huỷ món nào</p>}
+            </section>
+          </div>
+        )}
         <div className="bct-2">
           <section className="bhq-bang">
             <h4>Tiền</h4>

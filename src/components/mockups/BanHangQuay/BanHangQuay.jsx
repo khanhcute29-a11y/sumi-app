@@ -1283,7 +1283,7 @@ export default function BanHangQuay() {
       {hop?.loai === 'doanh_so_nv' && that && <DoanhSoNv dsCuaHang={CHI_NHANH} duocLoai={quanLy} onDong={() => setHop(null)} />}
       {hop?.loai === 'xep_hang' && that && <XepHang onDong={() => setHop(null)} />}
       {that && !caMo && manBan && !hop && !form && !banKhongCa && (
-        <MoCa caChung={theoBan} chiNhanh={chiNhanh} dsQuay={quayMo} onDoiChiNhanh={setChiNhanh} nguoi={nguoi} onVeApp={veApp} onDong={() => moManHinh('ls')} onTaiLai={() => napThat()}
+        <MoCa caChung={theoBan} uid={that.uid} quanLy={quanLy} onDemKet={(c) => { setCaDangKet(c); setHop({ loai: 'ket_ca' }); }} chiNhanh={chiNhanh} dsQuay={quayMo} onDoiChiNhanh={setChiNhanh} nguoi={nguoi} onVeApp={veApp} onDong={() => moManHinh('ls')} onTaiLai={() => napThat()}
           onMo={(row) => { setCaMoDs((x) => ({ ...x, [chiNhanh]: row })); nhan(`Đã vào ca ${row.code} · đầu ca ${so(row.opening_cash)}`); }} />
       )}
       {hop?.loai === 'xin_duyet' && (
