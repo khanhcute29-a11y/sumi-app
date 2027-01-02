@@ -43,3 +43,17 @@ export function baoLau(t, bayGio = Date.now()) {
   if (p < 1440) return `${Math.floor(p / 60)} giờ${p % 60 ? ` ${p % 60}p` : ''}`;
   return `${Math.floor(p / 1440)} ngày`;
 }
+
+// Đơn mở từ hôm trước còn sót (quên thu tiền / quên trả bàn) — cùng luật với database trong pos_don_gui.
+export function donHomTruoc(d, bayGio = Date.now()) {
+  const t = new Date(d.created_at).getTime();
+  return bayGio - t > 6 * 3600000 && new Date(t).toDateString() !== new Date(bayGio).toDateString();
+}
+// Các đơn còn tiền chưa thu: [{ id, ten, tien, phan, luc, daRa, cu }], đơn lâu nhất trước.
+export function donChuaThu(dons, bayGio = Date.now()) {
+  return (dons || []).map((d) => {
+    const mon = (d.mon || []).filter((m) => chuaTra(m) > 0);
+    return { id: d.id, ten: d.ban?.ten || `Mang đi ${sttDon(d)}`, cn: d.store_location, tien: mon.reduce((a, m) => a + chuaTra(m) * Number(m.gia || 0), 0),
+      phan: mon.reduce((a, m) => a + chuaTra(m), 0), luc: d.created_at, nguoi: d.mo_boi_ten, daRa: mon.length > 0 && mon.every((m) => m.da_ra), cu: donHomTruoc(d, bayGio) };
+  }).filter((d) => d.phan > 0).sort((a, b) => new Date(a.luc) - new Date(b.luc));
+}

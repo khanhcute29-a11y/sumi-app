@@ -3,7 +3,8 @@ import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, CircleCheck, LayoutGr
 import { supabase } from '../../../lib/supabaseClient';
 import { goi, chuLoi, laLoiMang, maMoi } from './posThat';
 import { ChonQuay, HopT } from './QuayThat';
-import { baoLau, chuaTra, conMon, giaMon, laMangDi, sttDon, tomTatDon } from './donBanLogic';
+import { danhDauBan } from '../../../lib/capNhatApp';
+import { baoLau, chuaTra, conMon, donHomTruoc, giaMon, laMangDi, sttDon, tomTatDon } from './donBanLogic';
 import './don-ban.css';
 
 // BÁN THEO BÀN — Võ Kí Mì Gia trong Vĩnh Phú 41 (02/01/2027). Mọi máy ở quầy thấy chung 1 danh sách đơn.
@@ -102,6 +103,8 @@ function ChonMon({ tieuDe, mangDi, donMoi, matHang, onGui, onLui }) {
   const t = khongDau(q.trim());
   const ds = t ? matHang.filter((m) => khongDau(`${m.ten} ${m.ma}`).includes(t)) : nhomHien === '*' ? matHang : matHang.filter((m) => m.danhMuc === nhomHien);
   const theoPid = new Map(matHang.map((m) => [m.pid, m]));
+  const coMon = nhap.length > 0;
+  useEffect(() => { danhDauBan('chon-mon', coMon); return () => danhDauBan('chon-mon', false); }, [coMon]); // có bản app mới thì đợi gửi món xong
   const soPhan = nhap.reduce((a, x) => a + x.sl, 0);
   const tien = nhap.reduce((a, x) => a + x.sl * (theoPid.get(x.pid)?.gia || 0), 0);
   const them = (m) => {
@@ -160,6 +163,7 @@ function ChiTietDon({ d, ten, theoId, banDs, dons, nhan, nhanDon, nap, onLui, on
   const [dang, setDang] = useState(false);
   const [loi, setLoi] = useState('');
   const tt = tomTatDon(d, theoId);
+  const cu = donHomTruoc(d, bayGio);
   const lam = async (viec, sau) => {
     if (dang) return;
     setDang(true); setLoi('');
@@ -176,6 +180,7 @@ function ChiTietDon({ d, ten, theoId, banDs, dons, nhan, nhanDon, nap, onLui, on
         <button type="button" className="chu" onClick={() => moHop({ loai: 'chuyen' })}><ArrowLeftRight size={18} />Chuyển / gộp</button></header>
       <div className="db-cuon">
         <button type="button" className={`db-ghi-don ${d.ghi_chu || d.khach ? 'co' : ''}`} onClick={() => moHop({ loai: 'ghi_don' })}><StickyNote size={17} /><span>{[d.khach, d.ghi_chu].filter(Boolean).join(' · ') || 'Thêm tên khách / ghi chú cho đơn'}</span><ChevronRight size={18} /></button>
+        {cu && <div className="db-nhac do" role="alert"><span>Đơn này còn từ hôm trước. {tt.daTraHet ? 'Đã trả đủ tiền, bấm Trả bàn.' : 'Thu tiền hoặc huỷ đơn'} rồi mới ghi khách mới.</span></div>}
         {tt.chuaRa > 0 && <div className="db-nhac"><span>Còn <b>{tt.chuaRa}</b> phần chưa ra</span><button type="button" disabled={dang} onClick={() => lam(() => goi('pos_don_ra_mon', { p_don: d.id, p_mon: d.mon.filter((m) => conMon(m) > 0 && !m.da_ra).map((m) => m.id), p_ra: true }))}>Ra hết rồi</button></div>}
         {loi && !hop && <p className="kv-loi" role="alert">{loi}</p>}
         <ul className="db-ds-mon">
@@ -201,7 +206,7 @@ function ChiTietDon({ d, ten, theoId, banDs, dons, nhan, nhanDon, nap, onLui, on
         <div className="tong"><span>{tt.phan} phần{tt.traMotPhan ? ` · đã trả ${so(tt.tong - tt.conThu)}` : ''}</span><b>{tt.daTraHet ? 'Đã trả đủ ' : tt.traMotPhan ? 'Còn ' : ''}{so(tt.daTraHet ? tt.tong : tt.conThu)}</b></div>
         <div className={`hang ${tt.phanChuaTra > 1 ? 'bon' : ''}`}>
           {!tt.daTraHet && <button type="button" className="db-nut huy" onClick={() => moHop({ loai: 'huy_don' })}><Trash2 size={18} />Huỷ đơn</button>}
-          <button type="button" className="db-nut vien" onClick={onThemMon}><Plus size={19} />Thêm món</button>
+          {!cu && <button type="button" className="db-nut vien" onClick={onThemMon}><Plus size={19} />Thêm món</button>}
           {tt.phanChuaTra > 1 && <button type="button" className="db-nut vien" onClick={() => moHop({ loai: 'tach' })}>Tách bill</button>}
           {tt.phanChuaTra > 0
             ? <button type="button" className="db-nut chinh" onClick={() => { const l = onTinhTien(d, Object.fromEntries(d.mon.filter((m) => chuaTra(m)).map((m) => [m.id, chuaTra(m)]))); if (l) setLoi(l); }}><ReceiptText size={19} />Thanh toán</button>
@@ -394,9 +399,9 @@ export default function DonBan({ chiNhanh, matHang, dienThoai, quanLy, nhan, don
               const d = taiBan.find((x) => x.ban_id === b.id);
               const tt = d && tomTatDon(d, theoId);
               return (
-                <button key={b.id} type="button" className={`db-ban ${d ? 'co' : ''} ${tt?.daTraHet ? 'da-tra' : ''}`} onClick={() => (d ? setDonMo(d.id) : moChon({ banId: b.id }))}>
+                <button key={b.id} type="button" className={`db-ban ${d ? 'co' : ''} ${tt?.daTraHet ? 'da-tra' : ''} ${d && donHomTruoc(d, bayGio) ? 'cu' : ''}`} onClick={() => (d ? setDonMo(d.id) : moChon({ banId: b.id }))}>
                   <b>{b.ten}</b>
-                  {d ? <><span>{tt.daTraHet ? 'Đã trả tiền' : so(tt.conThu)}</span><small>{baoLau(d.created_at, bayGio)}{tt.chuaRa ? ` · chờ ${tt.chuaRa} phần` : ''}</small>{d.ghi_chu && <em>📝 {d.ghi_chu}</em>}</> : <span>Bàn trống</span>}
+                  {d ? <><span>{tt.daTraHet ? 'Đã trả tiền' : so(tt.conThu)}</span><small>{donHomTruoc(d, bayGio) ? 'Đơn hôm trước' : baoLau(d.created_at, bayGio)}{tt.chuaRa ? ` · chờ ${tt.chuaRa} phần` : ''}</small>{d.ghi_chu && <em>📝 {d.ghi_chu}</em>}</> : <span>Bàn trống</span>}
                 </button>
               );
             })}
@@ -410,7 +415,7 @@ export default function DonBan({ chiNhanh, matHang, dienThoai, quanLy, nhan, don
             const tt = tomTatDon(d, theoId);
             return (
               <button key={d.id} type="button" className={`db-the ${laMangDi(d) ? 'mang-di' : ''} ${d.id === donMo ? 'on' : ''}`} onClick={() => setDonMo(d.id)}>
-                <span className="loai">{laMangDi(d) ? 'MANG ĐI' : 'TẠI BÀN'}</span><span className="luc">{baoLau(d.created_at, bayGio)}</span>
+                <span className="loai">{laMangDi(d) ? 'MANG ĐI' : 'TẠI BÀN'}</span><span className="luc">{donHomTruoc(d, bayGio) ? 'Đơn hôm trước' : baoLau(d.created_at, bayGio)}</span>
                 <b className="ten">{tenDon(d)}</b><b className="tien">{so(tt.daTraHet ? tt.tong : tt.conThu)}</b>
                 <span className="mon">{d.mon.filter((m) => conMon(m) > 0).map((m) => <span key={m.id} className={m.da_ra ? 'ra' : ''}>{m.da_ra ? '✓ ' : ''}{conMon(m)} × {m.ten}{m.ghi_chu ? <em> ({m.ghi_chu})</em> : null}</span>)}</span>
                 {(d.khach || d.ghi_chu) && <em className="gc">📝 {[d.khach, d.ghi_chu].filter(Boolean).join(' · ')}</em>}

@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { X, RefreshCw, Camera, Search, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, ListFilter, Check } from 'lucide-react';
 import { supabase } from '../../../lib/supabaseClient';
 import { layHetTrang } from '../../../lib/featureFlags';
-import { goi, chuLoi, anhVietQr, noiDungCk, NGAN_HANG, maMoi, tachId, linkAnh, linkAnhHoaDon, guiHangDoi, taiAnh, lapBanDoHang, themHangQuay, suaHangQuay, xoaHangQuay, vaoCa, nhanCa, traHangThat, lapPhieuQuy, huyChiKet, luuKm, batKm, thongKeKm } from './posThat';
+import { goi, chuLoi, anhVietQr, noiDungCk, NGAN_HANG, maMoi, tachId, linkAnh, linkAnhHoaDon, guiHangDoi, taiAnh, lapBanDoHang, themHangQuay, suaHangQuay, xoaHangQuay, vaoCa, nhanCa, traHangThat, lapPhieuQuy, huyChiKet, luuKm, batKm, thongKeKm, taiDonMo } from './posThat';
+import { donChuaThu } from './donBanLogic';
 import { locXep, LOAI_KM, THU_KM, kmKhongChay, moTaKm, CHI_NHANH, maVachCode128, maInTem } from './banHangQuayLogic';
 
 // Các hộp thoại chỉ có ở chế độ CHẠY THẬT (ca, duyệt, chuyển khoản, thiết lập, đặt cọc, nhận hàng, báo cáo, nhật ký).
@@ -897,6 +898,13 @@ export function KetCaThat({ caChung = false, caMo, chiNhanh, matHang = [], onDon
   const [loi, setLoi] = useState('');
   const [xong, setXong] = useState(null);
   const [phieuChi, setPhieuChi] = useState([]); // phiếu chi từ két của ca này (đã trừ vào két phải có)
+  const [banNo, setBanNo] = useState([]); // quầy bán theo bàn: đơn còn chưa thu tiền lúc kết ca
+  useEffect(() => {
+    if (!caChung) return undefined;
+    let h = false;
+    taiDonMo(chiNhanh).then((ds) => { if (!h) setBanNo(donChuaThu(ds)); }).catch(() => {});
+    return () => { h = true; };
+  }, [caChung, chiNhanh]);
   useEffect(() => {
     let h = false;
     supabase.from('pos_cash_outs').select('*').eq('shift_id', caMo.id).eq('status', 'xong').order('created_at')
@@ -995,6 +1003,9 @@ export function KetCaThat({ caChung = false, caMo, chiNhanh, matHang = [], onDon
         {phieuChi.some((p) => (p.kind || 'chi') === 'chi') && <div><span>Phiếu chi từ két ({phieuChi.filter((p) => (p.kind || 'chi') === 'chi').length})</span><b className="do">-{so(phieuChi.filter((p) => (p.kind || 'chi') === 'chi').reduce((a, p) => a + Number(p.amount), 0))}</b></div>}
       </div>
       {phieuChi.length > 0 && <p className="bhq-ghi">{phieuChi.map((p) => `${p.code}${p.truoc_ca ? ' (trước khi vào ca)' : ''}: ${p.kind === 'thu' ? '+' : '-'}${so(p.amount)} — ${p.reason}`).join(' · ')}</p>}
+      {banNo.length > 0 && <div className="kc-chua-thu" role="alert"><b>Còn {banNo.length} đơn chưa thu tiền</b>
+        {banNo.map((b) => <div key={b.id}><span>{b.ten}{b.cu ? ' · từ hôm trước' : ''}</span><b>{so(b.tien)}</b></div>)}
+        Khách ăn xong rồi thì thu tiền trước khi kết ca. Khách còn ngồi thì ca sau thu tiếp. Giám đốc sẽ nhận danh sách này.</div>}
       <label className="bhq-nhan">Tiền mặt đếm được trong két<input className="bhq-o lon" autoFocus inputMode="numeric" value={dem ? so(dem) : dem} onChange={(e) => setDem(soTien(e.target.value))} placeholder="Đếm hết rồi nhập" /></label>
       <ChupAnh path={anh} dang={dangAnh} onChon={chonAnh} chu="Chụp ảnh két tiền (không bắt buộc)" />
       <button type="button" className="kc-tieu kc-mo" onClick={() => setMoBanh((v) => !v)} aria-expanded={moBanh}>

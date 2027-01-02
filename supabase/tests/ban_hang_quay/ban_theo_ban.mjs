@@ -9,6 +9,7 @@ const f=rd(M+'202701021000_vo_ky_mi_gia_ban_theo_ban.sql'); const truoc=JSON.str
 console.log('KQ',(await db.exec(f)).at(-1).rows); console.log('chay lai',(await db.exec(f)).at(-1).rows);
 const f2=rd(M+'202701021020_bao_giam_doc_khi_goi_mon_theo_ban.sql'); await db.exec(f2); console.log('KQ2 chay lai',(await db.exec(f2)).at(-1).rows);
 const f3=rd(M+'202701021030_bao_ca_nguoi_trong_ca_ban_theo_ban.sql'); await db.exec(f3); await db.exec(f3);
+const f4=rd(M+'202701021040_va_lo_hong_truoc_khai_truong.sql'); await db.exec(f4); console.log('KQ4 chay lai',(await db.exec(f4)).at(-1).rows);
 let loi=0,dem=0; const as=u=>db.exec(`select set_config('test.uid','${u}',false)`); const id=()=>crypto.randomUUID(); const J=o=>`'${JSON.stringify(o).replace(/'/g,"''")}'`;
 const ok=(t,r,m)=>{dem++; if(JSON.stringify(r)!==JSON.stringify(m)){loi++;console.log('✗',t,JSON.stringify(r),'mong',JSON.stringify(m))}else console.log('✓',t)};
 const chan=async(t,fn,c)=>{dem++;try{await fn();loi++;console.log('✗',t,'KHONG CHAN')}catch(e){if(!e.message.includes(c)){loi++;console.log('✗',t,'sai ly do:',e.message)}else console.log('✓',t)}};
@@ -107,6 +108,25 @@ await chan('nhan vien xem bao cao',()=>v(`select pos_bao_cao_ban('${S}',now()-in
 const KH="now()-interval '1 day',now()+interval '1 day'"; const bb=await v(`select pos_bao_cao_ban('${S}',${KH})`), bt=await v(`select pos_bao_cao('${S}',${KH})`); ok('2 nhom cong lai = doanh thu, banh 20k',[bb.nhom[0].tien+bb.nhom[1].tien===bt.doanh_thu,bb.nhom[1].tien,bb.nhom[1].so_hd],[true,20000,1]);
 ok('danh sach huy khop',[bb.huy_sl===bb.huy.reduce((a,h)=>a+h.sl,0),bb.huy_tien===bb.huy.reduce((a,h)=>a+h.tien,0),bb.huy.filter(h=>h.da_ra).length>=1],[true,true,true]);
 ok('quay khac khong co phan nay',await v(`select pos_bao_cao_ban('Vĩnh Phú 42',${KH})`),null); ok('gop tat ca cua hang',(await v(`select pos_bao_cao_ban(null,${KH})`)).huy_sl,bb.huy_sl);
+// va lo hong 202701021040
+{ const tin=(k,u=GD)=>q(`select title,body from notifications where event_key like '${k}%' and recipient_profile_id='${u}'`);
+await as(A); for(const r of await q(`select id,opened_by o from pos_shifts where status='open'`)){await as(r.o); await v(`select pos_ket_ca('${r.id}',0,null,null,null)`)}
+await as(GD); for(const r of await q(`select id from pos_don_ban where trang_thai='mo'`)) await v(`select pos_don_huy('${r.id}','don dep')`);
+await as(A); await v(`select pos_vao_ca_v2('${S}',0,null,null)`); const ca=await v(`select id from pos_shifts where status='open'`); await as(B); await v(`select pos_vao_ban_chung('${ca}')`);
+const o=await gui({ban_id:ban[0].id,mon:[m(0,2)]}); const iv=id(); await tra(o,{[o.mon[0].id]:2},{id:iv},true); await q('delete from thu_push'); await v(`select pos_huy_hd('${iv}','bam nham')`); const t1=await tin('pos-huy-hd:'+iv);
+ok('huy hoa don trong ca: sep nhan 1 tin, ghi ban + tien + ly do',[t1.length,t1[0].title,/Binh huỷ .*Bàn 1.*tiền mặt.*bam nham/.test(t1[0].body)],[1,'⚠️ Huỷ hoá đơn 58,000đ — Vĩnh Phú 41',true]); console.log(t1[0]);
+ok('nguoi trong ca cung nhan, nguoi huy khong',[(await tin('pos-huy-hd:'+iv,A)).length,(await tin('pos-huy-hd:'+iv,B)).length],[1,0]); ok('day ve dien thoai 2 nguoi',(await q('select staff_id s from thu_push order by 1')).map(x=>x.s),[GD,A].sort());
+await v(`select pos_huy_hd('${iv}','lai')`); ok('huy lai khong bao them',(await tin('pos-huy-hd:'+iv)).length,1);
+const iq=id(); await v(`select pos_ban(${J({id:iq,store:S,pay_method:'tien_mat',photo_url:'x.jpg',received:29000,lines:[{product_id:SP[0].id,name:SP[0].name,qty:1,list_price:29000,unit_price:29000}]})})`); await v(`select pos_huy_hd('${iq}','x nham')`); ok('hoa don khong theo ban: sep nhan',(await tin('pos-huy-hd:'+iq)).length,1);
+await db.exec(`select set_config('test.push_loi','1',false)`); const ie=id(); const oe=await gui({ban_id:ban[0].id,mon:[m(0)]}); await tra(oe,{[oe.mon[0].id]:1},{id:ie},true); ok('day hong van huy duoc',(await v(`select pos_huy_hd('${ie}','nham')`)).status,'huy'); await db.exec(`select set_config('test.push_loi','',false)`);
+const no=await gui({ban_id:ban[1].id,mon:[m(0,2)]}); const nua=await gui({ban_id:ban[2].id,mon:[m(0),m(5)]}); await tra(nua,{[nua.mon[0].id]:1}); const het=await gui({ban_id:ban[3].id,mon:[m(0)]}); await tra(het,{[het.mon[0].id]:1});
+await as(A); await v(`select pos_ket_ca('${ca}',0,null,null,null)`); const t2=await tin('pos-ban-chua-thu:'+ca); ok('ket ca con ban chua thu: bao dung so con lai',[t2.length,t2[0]?.title,/Bàn 2 58,000đ, Bàn 3 40,000đ/.test(t2[0]?.body),/Bàn 4/.test(t2[0]?.body)],[1,'⚠️ Còn 2 đơn chưa thu 98,000đ — Vĩnh Phú 41',true,false]);
+await as(B); await v(`select pos_vao_ca_v2('${S}',0,null,null)`); const c2=await v(`select id from pos_shifts where status='open'`); await q(`update pos_shifts set ends_at=now()-interval '1 minute' where id='${c2}'`); await db.exec(`select set_config('test.uid','',false)`); await v('select pos_tu_ket_ca_het_gio()'); ok('may tu ket cung bao',(await tin('pos-ban-chua-thu:'+c2)).length,1);
+await as(B); ok('don trong ngay van goi them',(await gui({ban_id:ban[1].id,mon:[m(1)]})).id,no.id);
+await q(`update pos_don_ban set created_at=now()-interval '25 hours' where id='${no.id}'`); await chan('don hom truoc: khong ghi khach moi vao',()=>gui({ban_id:ban[1].id,mon:[m(1)]}),'Bàn 2 còn đơn từ hôm trước'); await chan('goi them thang vao don cu',()=>gui({id:no.id,ban_id:ban[1].id,mon:[m(1)]}),'hôm trước');
+await v(`select pos_don_huy('${no.id}','khach ve')`); ok('xu ly don cu xong thi ghi khach moi duoc',(await gui({ban_id:ban[1].id,mon:[m(1)]})).id!==no.id,true);
+await v(`select pos_don_huy(id,'don dep') from pos_don_ban where trang_thai='mo' and id<>'${het.id}'`); await v(`select pos_don_dong('${het.id}')`);
+await v(`select pos_vao_ca_v2('${S}',0,null,null)`); const c3=await v(`select id from pos_shifts where status='open'`); await v(`select pos_ket_ca('${c3}',0,null,null,null)`); ok('thu het roi thi khong bao',(await tin('pos-ban-chua-thu:'+c3)).length,0); await as(GD); }
 // quyen: role authenticated khong ghi thang bang, goi khong duoc ham noi bo
 await db.exec('grant usage on schema public, auth to authenticated; set role authenticated'); await chan('khong ghi thang bang',()=>q(`update pos_don_mon set da_tra=0`),'permission denied'); await chan('khong goi ham noi bo',()=>q(`select pos__don_xem('${d1.id}')`),'permission denied'); ok('doc duoc don',(await q('select 1 from pos_don_ban')).length>0,true); await db.exec('reset role');
 console.log('gio sau 21:30:',await q(`select * from pos__khung_cua('2027-01-06 21:45+07',(select khung_ca from pos_settings where store_location='${S}'))`));

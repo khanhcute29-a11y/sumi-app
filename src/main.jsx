@@ -16,6 +16,7 @@ import './company-feed.css'
 import './pinned-announcement.css'
 import './bottom-nav-five.css'
 import { newId } from './lib/ids'
+import { taiLaiKhiRanh } from './lib/capNhatApp'
 
 // Android browsers opened over the local HTTP address expose crypto but not
 // randomUUID. Keep every mobile workflow operational during staging tests.
@@ -28,6 +29,8 @@ const updateSW = registerSW({
   onNeedRefresh() {
     updateSW(true);
   },
+  // Bản mới đã sẵn sàng: quầy đang bán dở thì đợi bán xong mới tải lại trang.
+  onNeedReload() { taiLaiKhiRanh(); },
   // Trình duyệt mặc định chỉ tự kiểm tra bản Service Worker mới khi điều
   // hướng trang — nếu nhân viên cứ để app mở nguyên cả ca làm việc (rất phổ
   // biến trên điện thoại bếp/vận tải), không bao giờ tự hỏi lại server xem

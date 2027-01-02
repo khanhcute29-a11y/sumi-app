@@ -38,6 +38,8 @@
 .db-ban.co span{color:#157a41;font-weight:700}
 .db-ban.da-tra{background:#FFF6E5!important;border-color:#F08C00!important}
 .db-ban.da-tra span{color:#a85f00}
+.db-ban.cu{background:#FDECEC!important;border-color:#c8102e!important}
+.db-ban.cu span,.db-ban.cu small{color:#a51d22}
 
 .db-nhom{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0 10px}
 .db-nhom button{flex:0 0 auto;min-height:44px;padding:0 14px;border-radius:22px;background:#fff!important;border:1px solid var(--vien)!important;display:inline-flex;align-items:center;gap:6px}
@@ -143,3 +145,10 @@
 .bhq:has(.db.dt .db-dau) .kvm-nav{display:none}
 @media (max-width:380px){.db-chan .hang{gap:6px}.db-chan .hang .db-nut{padding:0 4px;font-size:14.5px!important;min-width:0}.db-chan .hang svg{display:none}}
 @media (max-width:350px){.db-chan .hang.bon{gap:5px}.db-chan .hang.bon .db-nut{padding:0 2px;font-size:13px!important}}
+
+/* Nhắc sắp hết giờ ca — nằm trên cùng mọi màn bán hàng */
+.bhq-sap-het{flex:0 0 auto;display:flex;align-items:center;gap:8px;background:#FFF6E5;color:#7a4700;padding:6px 6px 6px 14px;padding-top:calc(6px + env(safe-area-inset-top));font-size:14px;line-height:1.4}
+.bhq-sap-het>span{flex:1}
+.bhq-sap-het button{flex:0 0 auto;min-width:44px;min-height:44px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;font-weight:600}
+.kc-chua-thu{background:#FDECEC;color:#8a1a1e;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px;line-height:1.45}
+.kc-chua-thu div{display:flex;justify-content:space-between;gap:10px}

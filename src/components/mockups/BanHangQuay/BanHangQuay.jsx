@@ -28,6 +28,7 @@ import {
 import BaoCaoThat from './BaoCaoTongQuan';
 import DonBan, { VaoCaChung } from './DonBan';
 import { chuaTra, gomDong, tomTatDon } from './donBanLogic';
+import { danhDauBan } from '../../../lib/capNhatApp';
 import './ban-hang-quay.css';
 
 // BẢN XEM TRƯỚC "Bán tại quầy" — thiết kế giai đoạn 1 (.scratch/ban-hang-quay/03-thiet-ke-giai-doan-1.md).
@@ -913,6 +914,14 @@ export default function BanHangQuay() {
   const caGhiTen = caChung && !hoiCaChung ? caMo.id : null;
   useEffect(() => { if (caGhiTen) vaoBanChung(caGhiTen).catch(() => {}); }, [caGhiTen]);
   const manBan = manHinh === 'ban' || manHinh === 'db';
+  // Còn 15 phút là hết giờ ca: nhắc thu tiền trước, vì hết giờ phải đếm két + Vào ca mới thu tiếp được.
+  const [anNhacCa, setAnNhacCa] = useState('');
+  const conCa = that && caMo?.ends_at ? new Date(caMo.ends_at).getTime() - bayGio : -1;
+  const sapHetCa = conCa > 0 && conCa <= 15 * 60000 && anNhacCa !== caMo.id && manBan;
+  // Có bản app mới trong lúc đang bán dở thì đợi xong mới tải lại trang (main.jsx).
+  const banDo = dangBan || !!hop || !!form || hds.some((h) => h.dong.length > 0);
+  useEffect(() => { danhDauBan('ban-hang', banDo); return () => danhDauBan('ban-hang', false); }, [banDo]);
+  useEffect(() => { import('../../../lib/nenAnh').catch(() => {}); }, []); // tải sẵn: đang chờ cập nhật vẫn chụp ảnh thanh toán được
   // Ca của chính mình mở từ hôm trước (quên kết) → mời nhận ca mới, không bán lẫn vào ca hôm qua.
   const caCuCuaToi = !!(that && caMo && caMo.opened_by === that.uid && new Date(caMo.opened_at).toDateString() !== new Date().toDateString());
   const daBanCa = caMo ? daBan.filter((h) => h.that && h.caId === caMo.id && !h.daHuy && (theoBan || !h.thuNganId || h.thuNganId === caMo.opened_by)).reduce((a, h) => a + Number(h.canTra || 0), 0) : 0;
@@ -973,6 +982,7 @@ export default function BanHangQuay() {
 
   return (
     <div className={`bhq kv ${dienThoai ? 'dt' : ''} ${laGD ? '' : 'nv'}`}>
+      {sapHetCa && <div className="bhq-sap-het" role="status"><span><b>{gio(caMo.ends_at)} hết ca, máy tự kết.</b> Khách nào ăn xong thì thu tiền trước. Sau đó đếm két, bấm Vào ca là thu tiếp được.</span><button type="button" onClick={() => setAnNhacCa(caMo.id)}>Đã biết</button></div>}
       {manHinh !== 'ban' && dienThoai && !['db', 'ls', 'hh', 'them', 'ngay', 'tb', 'toi', 'xh', 'cn', 'sq', 'km', 'tem', 'th'].includes(manHinh) && (
         <header className="kvm-dau kvm-dau-ql">
           {MAN_CON.includes(manHinh) && <button type="button" aria-label="Quay lại" onClick={() => moManHinh('them')}><ChevronLeft size={22} /></button>}
@@ -1392,7 +1402,7 @@ export default function BanHangQuay() {
           {that.cap === 'nv' && <p className="bhq-ghi">Chỉ Quản lý / Giám đốc bấm "Đã xử lý" được.</p>}
         </HopT>
       )}
-      {that && dienThoai && (!mang || soCho > 0) && <div className="kv-mat-mang" role="status">{mang ? `Đang gửi ${soCho} việc làm lúc mất mạng…` : `Mất mạng — vẫn bán được${soCho ? ` · ${soCho} việc chờ gửi` : ''}`}</div>}
+      {that && dienThoai && (!mang || soCho > 0) && <div className="kv-mat-mang" role="status">{mang ? `Đang gửi ${soCho} việc làm lúc mất mạng…` : `${manHinh === 'db' ? 'Mất mạng — chưa ghi món vào bàn được, ghi tạm ra giấy' : 'Mất mạng — vẫn bán được'}${soCho ? ` · ${soCho} việc chờ gửi` : ''}`}</div>}
       {bao && (
         <div className="kv-bao" role="status">
           <span>{bao.msg}</span>

@@ -457,3 +457,12 @@ export async function anhVietQr(opts) {
 }
 // Nội dung chuyển khoản: "SUMI" + 6 ký tự đầu mã hoá đơn trên máy — đủ để dò sao kê.
 export const noiDungCk = (id) => `SUMI ${String(id).replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+
+// Đơn bàn còn mở ở quầy (chiNhanh = null: mọi quầy), kèm món và tên bàn.
+export async function taiDonMo(chiNhanh) {
+  let q = supabase.from('pos_don_ban').select('id, ma, store_location, ban_id, mo_boi_ten, created_at, ban:pos_ban_an(ten), mon:pos_don_mon(sl, huy_sl, da_tra, gia, da_ra)').eq('trang_thai', 'mo');
+  if (chiNhanh) q = q.eq('store_location', chiNhanh);
+  const { data, error } = await q;
+  if (error) throw error;
+  return data || [];
+}

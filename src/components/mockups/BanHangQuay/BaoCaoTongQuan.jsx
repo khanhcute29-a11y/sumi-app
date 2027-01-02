@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Ban, Bell, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, Flame, PackageX, RefreshCw, Scale, Store, Undo2, Users, Wallet } from 'lucide-react';
+import { Ban, Bell, ChevronDown, ChevronLeft, ChevronRight, Clock, Eye, EyeOff, Flame, PackageX, RefreshCw, Scale, Store, Undo2, Users, Wallet } from 'lucide-react';
 import { supabase } from '../../../lib/supabaseClient';
 import { layHetTrang } from '../../../lib/featureFlags';
-import { goi, chuLoi } from './posThat';
+import { goi, chuLoi, taiDonMo } from './posThat';
+import { baoLau, donChuaThu } from './donBanLogic';
 import { khoangKy, ngayO } from './QuayThat';
 import './bao-cao-tong-quan.css';
 
@@ -59,8 +60,8 @@ async function taiHuy(store, a, b, trangDau) {
 async function taiKy(store, a, b) {
   const p = { p_store: store, p_from: new Date(a).toISOString(), p_to: new Date(b).toISOString() };
   const ban = goi('pos_bao_cao_ban', p);
-  const [bc, nhom, huy] = await Promise.all([goi('pos_bao_cao', p), ban.catch(() => null), ban.then((r) => taiHuy(store, a, b, r)).catch(() => null)]);
-  return { bc, ban: nhom, huy }; // huy = null: chưa tải được, KHÔNG được hiện thành 0
+  const [bc, nhom, huy, mo] = await Promise.all([goi('pos_bao_cao', p), ban.catch(() => null), ban.then((r) => taiHuy(store, a, b, r)).catch(() => null), taiDonMo(store).then((x) => donChuaThu(x)).catch(() => null)]);
+  return { bc, ban: nhom, huy, mo }; // huy = null: chưa tải được, KHÔNG được hiện thành 0
 }
 // Tiền từng hoá đơn để vẽ biểu đồ theo giờ / theo ngày (cùng cách tính với Doanh thu thuần).
 async function taiHoaDon(store, a, b) {
@@ -222,7 +223,12 @@ const CtMon = ({ d: { bc } }) => <The>{(bc.theo_mon || []).map((m, i) => <R key=
 const CtNv = ({ d: { bc } }) => <The>{(bc.theo_nv || []).map((n) => <R key={n.ten} t={n.ten} phu={`${so(n.so_hd)} hoá đơn`} v={so(n.tien)} />)}{!(bc.theo_nv || []).length && <Rong>Chưa ai bán hoá đơn nào</Rong>}</The>;
 const CtHang = ({ d: { bc } }) => <The>{(bc.huy_hang || []).map((h) => <R key={h.ten} t={h.ten} v={`${so(h.sl)} cái`} am />)}{!(bc.huy_hang || []).length && <Rong>Không xuất huỷ món nào</Rong>}</The>;
 const CtCa = ({ d: { bc } }) => <The>{(bc.chenh_ca || []).map((c) => <R key={c.ma} t={c.ma} phu={`${c.nguoi || ''}${c.duyet ? ' · đã duyệt' : ''}`} v={`${c.chenh > 0 ? '+' : ''}${so(c.chenh)}`} am={c.chenh < 0} />)}{!(bc.chenh_ca || []).length && <Rong>Không ca nào lệch tiền</Rong>}</The>;
-const TRANG = { doanh_thu: ['Doanh thu', CtDoanhThu], tien: ['Tiền thu', CtTien], lai: ['Lãi gộp', CtLai], huy: ['Huỷ hoá đơn, huỷ món', CtHuy], nhom: ['Võ Kí và bánh', CtNhom],
+const CtMo = ({ d: { mo }, store }) => (!mo ? <The><Rong>Chưa tải được. Bấm nút tải lại ở góc trên.</Rong></The> : (
+  <><The>{mo.length > 0 ? <R t={`${so(mo.length)} đơn`} v={so(mo.reduce((t, x) => t + x.tien, 0))} lon /> : <Rong>Không còn bàn nào chưa thu tiền</Rong>}
+    {mo.map((x) => <R key={x.id} t={<>{x.ten}{x.cu && <em className="bq-nhan">Từ hôm trước</em>}</>} v={so(x.tien)} am={x.cu} phu={`${so(x.phan)} phần · ${x.daRa ? 'đã ra hết món' : 'còn món chưa ra'} · mở ${baoLau(x.luc)}${x.nguoi ? ` · ${x.nguoi}` : ''}${store ? '' : ` · ${x.cn}`}`} />)}</The>
+    <p className="bq-phu">Đây là các đơn đang mở ngay lúc này, không theo kỳ đang chọn.</p></>
+));
+const TRANG = { mo: ['Bàn chưa thu tiền', CtMo], doanh_thu: ['Doanh thu', CtDoanhThu], tien: ['Tiền thu', CtTien], lai: ['Lãi gộp', CtLai], huy: ['Huỷ hoá đơn, huỷ món', CtHuy], nhom: ['Võ Kí và bánh', CtNhom],
   mon: ['Món bán chạy', CtMon], nv: ['Theo nhân viên', CtNv], hang: ['Hàng xuất huỷ', CtHang], ca: ['Ca lệch tiền', CtCa] };
 
 export default function BaoCaoThat({ chiNhanh, uid, laGD, dienThoai, soTb = 0, onMo }) {
@@ -268,6 +274,7 @@ export default function BaoCaoThat({ chiNhanh, uid, laGD, dienThoai, soTb = 0, o
   const oDs = bc ? [
     ['tien', 'Tiền thu', Wallet, so(tien), ck > 0 ? `${so(ck)} chờ xác nhận` : 'Tiền mặt, chuyển khoản…', '', ck > 0],
     ['huy', 'Đã huỷ', Ban, huy ? so(huy.hdTien + huy.monTien) : '—', huy ? `${so(huy.hd.length)} hoá đơn · ${so(huy.monSl)} món` : 'Chưa tải được', huy && (huy.hd.length || huy.monSl) ? 'do' : ''],
+    nhomDau && ['mo', 'Bàn chưa thu tiền', Clock, d.mo ? so(d.mo.reduce((t, x) => t + x.tien, 0)) : '—', !d.mo ? 'Chưa tải được' : d.mo.some((x) => x.cu) ? `${so(d.mo.filter((x) => x.cu).length)} đơn từ hôm trước` : d.mo.length ? `${so(d.mo.length)} đơn đang mở` : 'Đã thu hết', '', !!d.mo?.some((x) => x.cu)],
     nhomDau && ['nhom', nhomDau.ten, Store, so(nhomDau.tien), `${so(nhomDau.sl)} phần · bánh ${so(d.ban.nhom[1]?.tien)}`, ''],
     ['mon', 'Món bán chạy', Flame, bc.theo_mon?.[0]?.ten || 'Chưa bán', bc.theo_mon?.[0] ? `Đã bán ${so(bc.theo_mon[0].sl)}` : 'Chưa có món nào', 'chu'],
     ['nv', 'Theo nhân viên', Users, bc.theo_nv?.[0]?.ten || 'Chưa bán', bc.theo_nv?.[0] ? `Bán nhiều nhất · ${so(bc.theo_nv[0].tien)}` : 'Chưa có hoá đơn', 'chu'],
