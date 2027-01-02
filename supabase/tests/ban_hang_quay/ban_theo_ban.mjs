@@ -62,12 +62,16 @@ const ky=Number(await v(`select expected_cash from pos_shifts where status='clos
 ok('bao sep thieu ket 1 lan, du 2 ten',await q(`select title,body from notifications where event_key like 'pos-dem-ca-truoc:%' and recipient_profile_id='${GD}'`).then(r=>[r.length,r[0].title,/do An giữ két.*Binh vào ca sau/.test(r[0].body)]),[1,'⚠️ Thiếu két 9,000đ — Vĩnh Phú 41',true]);
 ok('bam vao ca lai khong loi',(await v(`select pos_vao_ca_v2('${S}',null,null,null)`)).id,cm.id); ok('ca sau thu tiep ban cua ca truoc',Number((await tra(d8,{[d8.mon[0].id]:1},{},true)).total),40000);
 // bao sep khi huy
+await q('delete from thu_push');
 const dem_bao=()=>v(`select count(*)::int from notifications where event_key like 'pos-huy-%' and recipient_profile_id='${GD}'`); let b0=await dem_bao();
 const h9=await gui({ban_id:ban[5].id,mon:[m(0,3),m(5),m(2)]}); const huy=(i,k=id())=>v(`select pos_don_huy_mon('${h9.id}','${h9.mon[i].id}',1,'khach doi','${k}')`);
 await huy(0); ok('huy ngay trong 2 phut, chua ra: khong bao',await dem_bao()-b0,0);
 await v(`select pos_don_ra_mon('${h9.id}',array['${h9.mon[1].id}']::uuid[],true)`); const k9=id(); await huy(1,k9); await huy(1,k9); ok('huy mon da ra: bao 1 lan',await dem_bao()-b0,1);
 await q(`update pos_don_mon set created_at=now()-interval '5 minutes' where id='${h9.mon[0].id}'`); await huy(0); ok('huy sau 2 phut: bao',await dem_bao()-b0,2);
 await v(`select pos_don_huy('${h9.id}','khach ve')`); ok('huy ca don: bao',await dem_bao()-b0,3); console.log((await q(`select title,body from notifications where event_key like 'pos-huy-%' and recipient_profile_id='${GD}' order by created_at desc limit 3`)));
+ok('day ve dien thoai: dung 3 tin, chi gui sep',[await v('select count(*)::int from thu_push'),(await q('select distinct staff_id s from thu_push')).map(x=>x.s)],[3,[GD]]);
+await db.exec(`select set_config('test.push_loi','1',false)`);
+const hl=await gui({ban_id:ban[5].id,mon:[m(0)]}); ok('day hong van huy duoc',(await v(`select pos_don_huy('${hl.id}','khach ve')`)).trang_thai,'huy'); await db.exec(`select set_config('test.push_loi','',false)`);
 // bao cao
 const bm=await v(`insert into products(name,category,price,pos_quay,pos_group,active) values('Banh mi','khac',20000,'${S}','Bánh mì',true) returning id`); await v(`select pos_ban(${J({id:id(),store:S,pay_method:'tien_mat',photo_url:'x.jpg',received:49000,lines:[{product_id:bm,name:'Banh mi',qty:1,list_price:20000,unit_price:20000},{product_id:SP[0].id,name:SP[0].name,qty:1,list_price:29000,unit_price:29000}]})})`);
 await chan('nhan vien xem bao cao',()=>v(`select pos_bao_cao_ban('${S}',now()-interval '1 day',now()+interval '1 day')`),'Chỉ Quản lý'); await as(GD);

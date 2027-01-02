@@ -227,6 +227,23 @@ begin
 end $$;
 
 -- Huỷ món đã ghi: ai cũng huỷ được, bắt buộc ghi lý do, lưu tên + giờ. Món đã trả tiền thì phải huỷ hoá đơn trước.
+-- Báo Giám đốc loại cần biết ngay: ghi trong mục thông báo + đẩy về điện thoại kể cả khi tắt app (cùng đường với báo hoá đơn mới).
+-- Gửi đẩy lỗi không bao giờ làm hỏng việc đang làm.
+create or replace function public.pos__bao_sep_gap(p_key text, p_title text, p_body text, p_entity uuid, p_severity text default 'warning')
+returns void language plpgsql security definer set search_path = public as $$
+declare r record;
+begin
+  perform public.pos__bao_sep(p_key, p_title, p_body, p_entity, p_severity);
+  for r in select recipient_profile_id as id from public.notifications
+      where event_key in (select p_key || ':' || p.id from public.profiles p) and recipient_profile_id is distinct from auth.uid() loop
+    begin
+      perform public.notify_push(p_title, p_body, '/?mockup=ban-hang', r.id);
+    exception when others then raise warning 'pos bao gap loi: %', sqlerrm;
+    end;
+  end loop;
+end $$;
+revoke all on function public.pos__bao_sep_gap(text, text, text, uuid, text) from public, anon, authenticated;
+
 create or replace function public.pos_don_huy_mon(p_don uuid, p_mon uuid, p_sl int, p_ly_do text, p_khoa uuid)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare v_m public.pos_don_mon; v_ly text := left(btrim(coalesce(p_ly_do, '')), 200); v_d public.pos_don_ban;
@@ -247,7 +264,7 @@ begin
     'mon', v_m.ten, 'sl', p_sl, 'gia', v_m.gia, 'da_ra', v_m.da_ra, 'ly_do', v_ly));
   -- Bấm nhầm sửa ngay (chưa ra món, trong 2 phút) thì chỉ ghi lại; còn lại báo Giám đốc liền.
   if v_m.da_ra or v_m.created_at < now() - interval '2 minutes' then
-    perform public.pos__bao_sep('pos-huy-mon:' || p_khoa,
+    perform public.pos__bao_sep_gap('pos-huy-mon:' || p_khoa,
       '⚠️ Huỷ món ' || case when v_m.da_ra then 'ĐÃ RA ' else '' end || to_char(p_sl * v_m.gia, 'FM999G999G990') || 'đ — ' || v_d.store_location,
       public.pos_ten_toi() || ' huỷ ' || p_sl || ' ' || v_m.ten || ' · ' || public.pos__don_ten(p_don) || ' (đơn ' || v_d.ma || '). Lý do: ' || v_ly,
       p_don, 'warning');
@@ -314,7 +331,7 @@ begin
     ly_do_huy = v_ly, dong_luc = now(), dong_boi_ten = public.pos_ten_toi(), cap_nhat = now() where id = p_don;
   perform public.pos__ghi_nhat_ky(v.store_location, 'huy_don_ban', v.ma, jsonb_build_object('ban', public.pos__don_ten(p_don), 'ly_do', v_ly, 'tong', coalesce(v_tien, 0), 'mon', coalesce(v_ds, '[]')));
   if v_ds is not null then
-    perform public.pos__bao_sep('pos-huy-don:' || p_don,
+    perform public.pos__bao_sep_gap('pos-huy-don:' || p_don,
       '⚠️ Huỷ đơn ' || to_char(v_tien, 'FM999G999G990') || 'đ — ' || v.store_location,
       public.pos_ten_toi() || ' huỷ ' || public.pos__don_ten(p_don) || ' (đơn ' || v.ma || '): '
         || (select string_agg((x->>'sl') || ' ' || (x->>'mon') || case when (x->>'da_ra')::boolean then ' (đã ra)' else '' end, ', ') from jsonb_array_elements(v_ds) x)
@@ -478,7 +495,7 @@ begin
   if v.id is null then raise exception 'Ca trước vừa có người đếm két — bấm Vào ca lại'; end if;
   perform public.pos__ghi_nhat_ky(v.store_location, 'dem_ca_truoc', v.code, jsonb_build_object('he_thong', v.expected_cash, 'dem', p_dem, 'chenh', v.diff));
   if v.diff <> 0 then
-    perform public.pos__bao_sep('pos-dem-ca-truoc:' || v.id,
+    perform public.pos__bao_sep_gap('pos-dem-ca-truoc:' || v.id,
       '⚠️ ' || case when v.diff < 0 then 'Thiếu két ' else 'Dư két ' end || to_char(abs(v.diff), f) || 'đ — ' || v.store_location,
       'Ca ' || v.code || ' do ' || coalesce(v.opened_by_name, '') || ' giữ két: máy tính ' || to_char(v.expected_cash, f) || 'đ, '
         || public.pos_ten_toi() || ' vào ca sau đếm được ' || to_char(p_dem, f) || 'đ.', v.id, 'warning');
