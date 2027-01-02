@@ -24,6 +24,8 @@ import {
 import {
   HopT, MoCa, NhanCa, XinDuyet, ViecCho, QrChuyenKhoan, ThietLapQuay, DatCoc, LayBanhDat, NhanHang, ChupAnh, NhatKy, BaoCaoThat, KetCaThat, DoanhSoNv, XepHang, BaoCaoCuoiNgay, HangQuay, ChiKet, SoQuy, KmChon, KhuyenMai, InTem, TraHang, TraHangDs,
 } from './QuayThat';
+import DonBan, { VaoCaChung } from './DonBan';
+import { chuaTra, gomDong, tomTatDon } from './donBanLogic';
 import './ban-hang-quay.css';
 
 // BẢN XEM TRƯỚC "Bán tại quầy" — thiết kế giai đoạn 1 (.scratch/ban-hang-quay/03-thiet-ke-giai-doan-1.md).
@@ -77,7 +79,7 @@ function ChiaTien({ hd, canTra, onSua }) {
 const MOI_TRANG = 15; // KiotViet: 15 hàng / trang ở chế độ Bán thường
 const MAU_ANH = ['#F9C6D3', '#C9DCF7', '#F8D9B5', '#CDE8D2', '#E3D3F5', '#F7E3A8'];
 // Thanh quản lý giống KiotViet: Hóa đơn · Hàng hóa ▾ (Danh sách hàng hóa | Kiểm kho · Xuất dùng nội bộ · Xuất hủy) · Nhập hàng · Công nợ · Báo cáo.
-const TEN_DT = { ls: 'Hóa đơn', hh: 'Hàng hóa', pn: 'Nhập hàng', xh: 'Xuất hủy', xd: 'Xuất dùng nội bộ', kk: 'Kiểm kho', ch: 'Chuyển hàng', kh: 'Khách hàng', no: 'Công nợ', ngay: 'Báo cáo cuối ngày', cn: 'Báo cáo cuối ngày', them: 'Nhiều hơn' };
+const TEN_DT = { db: 'Đơn bàn', ls: 'Hóa đơn', hh: 'Hàng hóa', pn: 'Nhập hàng', xh: 'Xuất hủy', xd: 'Xuất dùng nội bộ', kk: 'Kiểm kho', ch: 'Chuyển hàng', kh: 'Khách hàng', no: 'Công nợ', ngay: 'Báo cáo cuối ngày', cn: 'Báo cáo cuối ngày', them: 'Nhiều hơn' };
 // Các màn con mở từ "Nhiều hơn" (có nút ← quay lại).
 const MAN_CON = ['pn', 'xh', 'xd', 'kk', 'ch', 'kh', 'no', 'cn', 'sq', 'km', 'tem', 'th'];
 const MENU_HH = [['hh', 'Danh sách hàng hóa'], ['kk', 'Kiểm kho'], ['ch', 'Chuyển hàng'], ['xd', 'Xuất dùng nội bộ'], ['xh', 'Xuất hủy']];
@@ -194,6 +196,10 @@ export default function BanHangQuay() {
   const daBan = useMemo(() => (hdCho.length ? [...hdCho.filter((c) => !daBanDb.some((x) => x.id === c.id)), ...daBanDb] : daBanDb), [hdCho, daBanDb]);
   const caMo = caMoDs[chiNhanh] || null;
   const cd = caiDat[chiNhanh] || null;
+  // Quầy bán theo bàn (Võ Kí Mì Gia trong Vĩnh Phú 41): có màn Bàn, nhiều người bán chung 1 ca — database bật bằng pos_settings.theo_ban.
+  const theoBan = !!(that && cd?.theo_ban);
+  const [donMo, setDonMo] = useState(null); // đơn bàn đang xem
+  const [caDaVao, setCaDaVao] = useState(() => docLuu('bhq-ca-chung', '')); // ca chung máy này đã bấm vào
   const quanLy = !!that && (that.cap === 'gd' || that.cap === 'ql');
   // Giám đốc bán luôn, không bắt vào ca (database cũng chỉ bắt nhân viên). Đang có ca người khác mở thì
   // hoá đơn vẫn vào ca đó (tiền vào két) nhưng không tính doanh số cho người đó; không có ca thì tiền Giám đốc tự giữ.
@@ -477,7 +483,10 @@ export default function BanHangQuay() {
   const slTrongGio = useMemo(() => Object.fromEntries(hd.dong.map((d) => [d.ma, d.sl])), [hd]);
 
   const loQuay = loCN[chiNhanh] || {};
+  // Giỏ đang tính tiền cho 1 bàn: món phải khớp đơn bàn (database kiểm), muốn thêm bớt thì về đơn bàn.
+  const khoaMon = () => { if (hd.donBan) nhan(`Đang tính tiền ${hd.donBan.ten} — muốn thêm bớt món thì quay lại đơn bàn`); return !!hd.donBan; };
   const themMon = (m) => {
+    if (khoaMon()) return;
     const lo = loQuay[m.ma];
     if (that && lo?.quaHan > 0 && (ton[m.ma] ?? 0) - lo.quaHan - (slTrongGio[m.ma] || 0) <= 0) {
       nhan(`⛔ ${m.ten}: còn ${lo.quaHan} cái QUÁ HẠN, hết bánh còn hạn — không bán cho khách. Xuất hủy bánh quá hạn.`);
@@ -498,9 +507,9 @@ export default function BanHangQuay() {
       nhan(`${m.ten} đã hết tồn trên máy — vẫn bán được, cuối ngày nhớ kiểm kho`);
     }
   };
-  const datSl = (ma, sl) => suaHd((h) => ({ ...h, dua: null, dong: h.dong.map((d) => (d.ma === ma ? { ...d, sl: Math.max(sl, 0) } : d)) }));
+  const datSl = (ma, sl) => !khoaMon() && suaHd((h) => ({ ...h, dua: null, dong: h.dong.map((d) => (d.ma === ma ? { ...d, sl: Math.max(sl, 0) } : d)) }));
   const chotSl = (ma) => suaHd((h) => ({ ...h, dong: h.dong.map((d) => (d.ma === ma && d.sl < 1 ? { ...d, sl: 1 } : d)) }));
-  const boDong = (ma) => suaHd((h) => ({ ...h, dua: null, dong: h.dong.filter((d) => d.ma !== ma) }));
+  const boDong = (ma) => !khoaMon() && suaHd((h) => ({ ...h, dua: null, dong: h.dong.filter((d) => d.ma !== ma) }));
   const suaDong = (ma, thay) => suaHd((h) => ({ ...h, dua: null, dong: h.dong.map((d) => (d.ma === ma ? { ...d, ...thay } : d)) }));
   const themHd = () => { demHd.current += 1; const h = hdMoi(demHd.current, nguoi); setHds((ds) => [...ds, h]); setHdId(h.id); setTtMo(false); return h; };
   const dongHd = (id) => setHds((ds) => {
@@ -510,11 +519,31 @@ export default function BanHangQuay() {
     if (id === hd.id) setHdId(kq[kq.length - 1].id);
     return kq;
   });
+  // Đưa món của bàn qua khung thanh toán có sẵn (giảm giá, kết hợp, ảnh, in… y như bán tại quầy). Trả chuỗi lỗi nếu không tính được.
+  const tinhTienDon = (d, chon, ten, theoId) => {
+    const { dong, thieu } = gomDong(d.mon, chon, theoId);
+    if (thieu.length) return `${thieu.join(', ')} không còn trong thực đơn — bật lại món hoặc huỷ món đó rồi tính tiền`;
+    if (!dong.length) return 'Không còn món nào chưa trả tiền';
+    const het = d.mon.every((m) => (Number(chon[m.id]) || 0) === chuaTra(m));
+    const cu = hds.filter((h) => h.donBan?.id !== d.id);
+    demHd.current += 1;
+    const h = { ...hdMoi(demHd.current, nguoi), dong, ghiChu: [ten, d.khach, d.ghi_chu].filter(Boolean).join(' · '), ...(dienThoai ? { giamKieu: '%' } : {}),
+      donBan: { id: d.id, ten, mon: chon, het, mangDi: !d.ban_id, dong: het && tomTatDon(d, theoId).chuaRa === 0, truoc: cu.some((x) => x.id === hd.id) ? hd.id : null } };
+    setHds([...cu, h]); setHdId(h.id); setManHinh('ban'); setDtMan('tt'); setTtMo(true);
+    return null;
+  };
+  const veDonBan = () => {
+    const con = hds.filter((h) => h.id !== hd.id);
+    const sau = con.length ? con : [hdMoi(1, nguoi)];
+    setHds(sau); setHdId((sau.find((h) => h.id === hd.donBan?.truoc) || sau[sau.length - 1]).id);
+    setTtMo(false); setDtMan('chon'); setManHinh('db');
+  };
   const doiCheDo = (c) => { setCheDo(c); ghiLuu('bhq-che-do', c); setTtMo(false); };
   const doiInTuDong = () => setInTuDong((v) => { ghiLuu('bhq-in-tu-dong', v ? '0' : '1'); nhan(`In tự động: ${v ? 'Tắt' : 'Bật'}`); return !v; });
 
   // Bán xong: đóng giỏ, mở chi tiết (điện thoại), in, báo.
   const baoXong = (banGhi, tt, chu) => {
+    if (hd.donBan && !dienThoai) setManHinh('db');
     if (dienThoai) {
       // Điện thoại không có thanh tab hoá đơn: bán xong phải về giỏ TRỐNG, không tự bật hoá đơn
       // đang Lưu tạm lên (thu ngân dễ bán nhầm món của khách trước). Hoá đơn tạm vẫn mở lại được ở "n hóa đơn".
@@ -571,7 +600,9 @@ export default function BanHangQuay() {
     setDangBan(true);
     try {
       if (anh) p.photo_url = await taiAnhDaNen(anh.blob, 'ban');
-      const kq = await goi('pos_ban', { p });
+      const db = hd.donBan;
+      const kq = db ? await goi('pos_ban_don', { p_don: db.id, p_mon: db.mon, p, p_dong: !!(db.het && db.dong) }) : await goi('pos_ban', { p });
+      if (db && kq.da_dong) setDonMo(null);
       boAnh();
       const ghi = { ...banGhi, ma: kq.code, canTra: Number(kq.total), diemCong: kq.points_earned || 0 };
       setDaBan((ds) => [ghi, ...ds.filter((x) => x.id !== ghi.id)]);
@@ -581,7 +612,9 @@ export default function BanHangQuay() {
       if (hd.khach.id) setDiemKhach((x) => { const y = { ...x }; delete y[hd.khach.id]; return y; });
       baoXong(ghi, tt, kq.points_earned ? `Thanh toán thành công ${kq.code} · ${so(kq.total)} · khách +${kq.points_earned} điểm` : null);
     } catch (e) {
-      if (laLoiMang(e)) {
+      if (laLoiMang(e) && hd.donBan) {
+        nhan('Mất mạng — CHƯA thanh toán xong. Có mạng thì bấm Thanh toán lại, máy không thu 2 lần.');
+      } else if (laLoiMang(e)) {
         const ghi = { ...banGhi, ma: `TẠM-${hd.id.slice(0, 4).toUpperCase()}`, choGui: true };
         // Ảnh chưa lên được thì giữ ảnh trên máy, có mạng tải ảnh trước rồi mới gửi hoá đơn.
         await xepHang({ ham: 'pos_ban', thamSo: { p: { ...p, offline: true } }, khoa: hd.id, banGhi: ghi, ...(p.photo_url || !anh ? {} : { anh: anh.blob }) });
@@ -758,6 +791,7 @@ export default function BanHangQuay() {
 
   const datHang = () => {
     if (!that) { nhan('Bản xem trước: đơn đặt bánh thật vẫn tạo ở app Sumi → mục Đơn hàng (có cọc, ngày giao).'); return; }
+    if (khoaMon()) return;
     if (!hd.dong.length) { nhan('Chọn bánh khách đặt vào giỏ, chọn khách, rồi bấm Đặt hàng'); return; }
     if (!caMo && !banKhongCa) { nhan('Chưa mở ca — mở ca trước để tiền cọc vào két'); return; }
     setHop({ loai: 'dat_coc' }); setMenuMo(false);
@@ -789,8 +823,16 @@ export default function BanHangQuay() {
   const noCua = (k) => (k?.id ? (congNo.find((x) => x.khach.id === k.id)?.tong || 0) : 0);
   const khachNo = noCua(hd.khach);
   const nguoiBanDs = [...new Set([hd.nguoiBan || nguoi, nguoi, ...(that ? [] : ['Nhân viên quầy 2 (mẫu)'])])];
-  const moManHinh = (m) => { setManHinh(m); setMenuMo(false); setTtMo(false); setMoHH(false); };
+  const moManHinh = (m) => { if (theoBan && (m === 'ban' || m === 'db')) ghiLuu('bhq-man-ban', m); setManHinh(m); setMenuMo(false); setTtMo(false); setMoHH(false); };
   useEffect(() => { if (!xemQl && (['ngay', 'no', 'sq', 'km'].includes(manHinh) || (!that && manHinh === 'xd'))) setManHinh('ban'); }, [xemQl, manHinh, that]);
+  // Quầy bán theo bàn: mở lại đúng màn dùng lần trước (Bàn hoặc Bán hàng); đổi sang quầy thường thì về Bán hàng.
+  const daMoBan = useRef(false);
+  useEffect(() => {
+    if (!theoBan) { if (manHinh === 'db') setManHinh('ban'); return; }
+    if (daMoBan.current) return;
+    daMoBan.current = true;
+    if (manHinh === 'ban' && !hd.dong.length && docLuu('bhq-man-ban', '') === 'db') setManHinh('db');
+  }, [theoBan]); // eslint-disable-line react-hooks/exhaustive-deps
   const chiaSe = async (h) => {
     const text = vanBanHd(h);
     try {
@@ -822,8 +864,9 @@ export default function BanHangQuay() {
           <option value="">Bảng giá chung</option>{bangGia.map((b) => <option key={b.id} value={b.id}>{b.ten}</option>)}
         </select></label>
     ) : null,
-    truocCanTra: (eodDuoc || diemCo > 0) ? (
+    truocCanTra: (eodDuoc || diemCo > 0 || hd.donBan?.het) ? (
       <>
+        {hd.donBan?.het && <div className="r db-tra-ban"><label className="kv-cong-tac nho"><span>{hd.donBan.mangDi ? 'Thu xong giao khách luôn' : `Thu xong trả ${hd.donBan.ten} luôn`}</span><input type="checkbox" checked={!!hd.donBan.dong} onChange={(e) => sua({ donBan: { ...hd.donBan, dong: e.target.checked } })} /><i /></label></div>}
         {eodDuoc && <div className="r"><label className="kv-cong-tac nho"><span>Giảm cuối ngày {Number(cd.eod_discount_pct)}%</span><input type="checkbox" checked={coEod} onChange={batEod} /><i /></label>
           <span>{coEod ? `−${so(hd.dong.filter((d) => d.eod).reduce((a, d) => a + d.gia * d.sl - tienDong(d), 0))}` : ''}</span></div>}
         {diemCo > 0 && <div className="r"><label className="kv-cong-tac nho"><span>Dùng điểm ({so(diemCo)})</span><input type="checkbox" checked={!!hd.dungDiem} onChange={(e) => sua({ dungDiem: e.target.checked, dua: null })} /><i /></label>
@@ -840,10 +883,15 @@ export default function BanHangQuay() {
     ),
   } : null;
   // Ca đang mở ở quầy này là của người khác → nhân viên không bán chen vào (database cũng chặn).
-  const caNguoiKhac = !!(that && caMo && that.cap === 'nv' && caMo.opened_by && caMo.opened_by !== that.uid);
+  // Quầy bán theo bàn: cả quầy bán chung ca đang mở, chỉ hỏi 1 lần mỗi ca cho đúng quầy đang đứng.
+  const caCuaAi = !!(that && caMo && that.cap === 'nv' && caMo.opened_by && caMo.opened_by !== that.uid);
+  const caChung = caCuaAi && theoBan && cungNgay(caMo.opened_at, Date.now());
+  const caNguoiKhac = caCuaAi && !caChung;
+  const hoiCaChung = caChung && caDaVao !== caMo.id;
+  const manBan = manHinh === 'ban' || manHinh === 'db';
   // Ca của chính mình mở từ hôm trước (quên kết) → mời nhận ca mới, không bán lẫn vào ca hôm qua.
   const caCuCuaToi = !!(that && caMo && caMo.opened_by === that.uid && new Date(caMo.opened_at).toDateString() !== new Date().toDateString());
-  const daBanCa = caMo ? daBan.filter((h) => h.that && h.caId === caMo.id && !h.daHuy && (!h.thuNganId || h.thuNganId === caMo.opened_by)).reduce((a, h) => a + Number(h.canTra || 0), 0) : 0;
+  const daBanCa = caMo ? daBan.filter((h) => h.that && h.caId === caMo.id && !h.daHuy && (theoBan || !h.thuNganId || h.thuNganId === caMo.opened_by)).reduce((a, h) => a + Number(h.canTra || 0), 0) : 0;
   // Mục chỉ có khi chạy thật — dùng chung cho menu ☰ và màn "Nhiều hơn" của điện thoại.
   const mucThat = that ? [
     (quanLy || laKT) && ['viec_cho', `Việc chờ${soViec ? ` (${soViec})` : ''}`, Bell],
@@ -875,7 +923,7 @@ export default function BanHangQuay() {
       {hds.map((h) => (
         <span key={h.id} className={`kv-tab ${h.id === hd.id ? 'on' : ''}`}>
           <button type="button" onClick={() => { setHdId(h.id); setTtMo(false); }}>
-            <ArrowLeftRight size={16} /> Hóa đơn {h.so}
+            <ArrowLeftRight size={16} /> {h.donBan ? h.donBan.ten : `Hóa đơn ${h.so}`}
           </button>
           <button type="button" className="x" aria-label={`Đóng Hóa đơn ${h.so}`}
             onClick={() => (h.dong.length ? setHop({ loai: 'dong_hd', id: h.id, so: h.so }) : dongHd(h.id))}><X size={15} /></button>
@@ -901,7 +949,7 @@ export default function BanHangQuay() {
 
   return (
     <div className={`bhq kv ${dienThoai ? 'dt' : ''} ${laGD ? '' : 'nv'}`}>
-      {manHinh !== 'ban' && dienThoai && !['ls', 'hh', 'them', 'ngay', 'tb', 'toi', 'xh', 'cn', 'sq', 'km', 'tem', 'th'].includes(manHinh) && (
+      {manHinh !== 'ban' && dienThoai && !['db', 'ls', 'hh', 'them', 'ngay', 'tb', 'toi', 'xh', 'cn', 'sq', 'km', 'tem', 'th'].includes(manHinh) && (
         <header className="kvm-dau kvm-dau-ql">
           {MAN_CON.includes(manHinh) && <button type="button" aria-label="Quay lại" onClick={() => moManHinh('them')}><ChevronLeft size={22} /></button>}
           <h1>{TEN_DT[manHinh]}</h1>{nutMenu}
@@ -910,6 +958,7 @@ export default function BanHangQuay() {
       {manHinh !== 'ban' && !dienThoai && (
         <header className="kv-top kv-ql">
           <nav className="kv-ql-tabs">
+            {theoBan && <button type="button" className={manHinh === 'db' ? 'on' : ''} onClick={() => moManHinh('db')}>Bàn</button>}
             <button type="button" className={manHinh === 'ls' ? 'on' : ''} onClick={() => moManHinh('ls')}>Hóa đơn</button>
             <button type="button" className={MENU_HH.some(([k]) => k === manHinh) ? 'on' : ''} aria-expanded={moHH} onClick={() => setMoHH((v) => !v)}>Hàng hóa <ChevronDown size={15} /></button>
             <button type="button" className={manHinh === 'pn' ? 'on' : ''} onClick={() => moManHinh('pn')}>Nhập hàng</button>
@@ -940,14 +989,16 @@ export default function BanHangQuay() {
             {tabsHd}
             <div className="kv-top-r">
               {that && (quanLy || laKT) && <button type="button" className="kv-ic-tr kv-viec" title="Việc chờ xử lý" aria-label={`Việc chờ xử lý: ${soViec}`} onClick={() => setHop({ loai: 'viec_cho' })}><Bell size={20} />{soViec ? <i>{soViec}</i> : null}</button>}
-              <button type="button" className="kv-ic-tr" title="Xử lý đặt hàng" aria-label="Xử lý đặt hàng" onClick={() => (that ? setHop({ loai: hd.dong.length ? 'dat_coc' : 'lay_banh' }) : nhan('Đơn đặt bánh xử lý ở mục Đơn hàng của app'))}><ShoppingBag size={20} /></button>
+              <button type="button" className="kv-ic-tr" title="Xử lý đặt hàng" aria-label="Xử lý đặt hàng" onClick={() => (that ? setHop({ loai: hd.dong.length && !hd.donBan ? 'dat_coc' : 'lay_banh' }) : nhan('Đơn đặt bánh xử lý ở mục Đơn hàng của app'))}><ShoppingBag size={20} /></button>
               <button type="button" className="kv-ic-tr" title="Đồng bộ dữ liệu" aria-label="Đồng bộ dữ liệu" onClick={dongBo}><Repeat size={20} /></button>
               <button type="button" className="kv-ic-tr" title="Thiết lập in" aria-label="Thiết lập in" onClick={() => setHop({ loai: 'thiet_lap_in' })}><Printer size={20} /></button>
+              {theoBan && <button type="button" className="kv-ve-ban" onClick={() => moManHinh('db')}><LayoutGrid size={17} /> Bàn</button>}
               <span className="kv-user">{nguoi}</span>
               {nutMenu}
             </div>
           </header>
 
+          {hd.donBan && <div className="db-dang-tinh"><span>Đang tính tiền <b>{hd.donBan.ten}</b></span><button type="button" onClick={veDonBan}>‹ Về đơn bàn</button></div>}
           <main className={`kv-ban ${cheDo}`}>
             <section className="kv-trai">
               <GioHang hd={hd} onSl={datSl} onChotSl={chotSl} onBo={boDong} onSuaDong={suaDong} />
@@ -994,7 +1045,7 @@ export default function BanHangQuay() {
                     <button type="button" className="kv-nut-in" onClick={inTamTinh}>IN</button>
                     <button type="button" className="kv-nut-tt" onClick={() => (hd.dong.length ? setTtMo(true) : nhan('Hóa đơn chưa có hàng hóa'))}>THANH TOÁN</button>
                   </div>
-                  {ttMo && <div className="kv-tt-phu">{khungTT(() => setTtMo(false))}</div>}
+                  {ttMo && <div className="kv-tt-phu">{khungTT(() => (hd.donBan ? veDonBan() : setTtMo(false)))}</div>}
                 </>
               )}
             </section>
@@ -1015,17 +1066,21 @@ export default function BanHangQuay() {
 
       {manHinh === 'ban' && dienThoai && dtMan === 'xong' && (() => {
         const h = daBan.find((x) => x.ma === hdXong);
-        return h ? <ChiTietHdDt h={h} tra={traHangs.filter((x) => x.hdId === h.id)} onTra={traDuoc(h) ? () => moTraHang(h) : null} huyDuoc={huyDuoc(h)} onLui={() => setDtMan('chon')} onIn={() => setHop({ loai: 'bien_lai', hoaDon: h })}
+        return h ? <ChiTietHdDt h={h} tra={traHangs.filter((x) => x.hdId === h.id)} onTra={traDuoc(h) ? () => moTraHang(h) : null} huyDuoc={huyDuoc(h)} onLui={() => { setDtMan('chon'); if (theoBan && docLuu('bhq-man-ban', '') === 'db') setManHinh('db'); }} onIn={() => setHop({ loai: 'bien_lai', hoaDon: h })}
           onHuy={() => setHop({ loai: 'huy_hd', hoaDon: h })} onChiaSe={() => chiaSe(h)} onSaoChep={() => saoChepHd(h)} /> : null;
       })()}
       {manHinh === 'ban' && dienThoai && dtMan !== 'xong' && (
-        <DienThoai dangTai={nguonDl === '…'} dtMan={dtMan} setDtMan={setDtMan} hd={hd} tong={tong} monLoc={monLoc} ton={ton} slTrongGio={slTrongGio}
+        <DienThoai dangTai={nguonDl === '…'} dtMan={dtMan} setDtMan={(m) => (hd.donBan && m !== 'tt' ? veDonBan() : setDtMan(m))} hd={hd} tong={tong} monLoc={monLoc} ton={ton} slTrongGio={slTrongGio}
           chips={chips} locMo={locMo} setLocMo={setLocMo} themMon={themMon} datSl={datSl} boDong={boDong} sua={sua}
           boChon={() => sua({ dong: [], dua: null })} luuTam={() => { themHd(); setDtMan('chon'); nhan(`Đã lưu tạm Hóa đơn ${hd.so}`); }}
           khachNo={khachNo} chonKhach={() => setHop({ loai: 'chon_khach_dt' })} onThuKhac={() => setHop({ loai: 'thu_khac' })}
           inTamTinh={inTamTinh} chiaSeTamTinh={() => hd.dong.length && chiaSe({ ...tong, ma: 'TẠM TÍNH', luc: Date.now(), chiNhanh, khach: hd.khach, dong: hd.dong })} hoanTat={hoanTat} onThongTin={() => setHop({ loai: 'thong_tin_hd' })} soHd={hds.length} onThemHang={() => setHop({ loai: 'them_hang' })} onSuaDong={(ma) => setHop({ loai: 'sua_dong_dt', ma })}
           onMoHd={() => moManHinh('ls')} onMenu={() => setMenuMo(true)} onDatHang={datHang} ext={ext} giaCua={giaCua}
           hds={hds} onChonHd={(id) => { setHdId(id); const h = hds.find((x) => x.id === id); setDtMan(h && h.dong.length ? 'gio' : 'chon'); }} />
+      )}
+
+      {manHinh === 'db' && theoBan && (
+        <DonBan key={chiNhanh} chiNhanh={chiNhanh} matHang={matHangBan} dienThoai={dienThoai} quanLy={quanLy} nhan={nhan} bayGio={bayGio} donMo={donMo} setDonMo={setDonMo} onTinhTien={tinhTienDon} />
       )}
 
       {dienThoai && !form && !['xh', 'cn', 'sq', 'km', 'tem', 'th'].includes(manHinh) && !(manHinh === 'ban' && dtMan !== 'chon') && (
@@ -1035,7 +1090,7 @@ export default function BanHangQuay() {
             : that // chạy thật: y app KiotViet của nhân viên (Tổng quan = doanh số của mình, 🔔 nằm trong Tổng quan)
               ? [['toi', 'Tổng quan', ChartArea], ['hh', 'Hàng hoá', Box], ['ban', 'Bán hàng', ShoppingBag], ['ls', 'Hoá đơn', FileText], ['them', 'Khác', Menu]]
               : [['hh', 'Hàng hoá', Box], ['ban', 'Bán hàng', ShoppingBag], ['ls', 'Hoá đơn', FileText], ['tb', 'Thông báo', Bell], ['them', 'Nhiều hơn', Menu]]
-          ).map(([k, l, Ic]) => (
+          ).map((x) => (theoBan && x[0] === 'hh' ? ['db', 'Bàn', LayoutGrid] : x)).map(([k, l, Ic]) => ( // Hàng hoá vẫn có trong mục Khác
             <button key={k} type="button" className={manHinh === k || (k === 'them' && MAN_CON.includes(manHinh)) ? 'on' : ''}
               onClick={() => { moManHinh(k); if (k === 'ban') setDtMan('chon'); }}>
               <span className="ic"><Ic size={24} strokeWidth={manHinh === k ? 2.4 : 1.8} />{k === 'tb' && tbChuaDoc > 0 && <i className="kvm-nav-dem">{tbChuaDoc > 99 ? '99+' : tbChuaDoc}</i>}</span>{l}
@@ -1053,6 +1108,7 @@ export default function BanHangQuay() {
               {laGD && <button type="button" onClick={() => moManHinh('ngay')}><span className="ic cam"><Clock size={20} /></span>{that ? 'Báo cáo' : 'Báo cáo cuối ngày'}</button>}
             </div>
             {manHinh !== 'ban' && <button type="button" onClick={() => moManHinh('ban')}><ShoppingBag size={18} /> Bán hàng</button>}
+            {theoBan && manHinh !== 'db' && <button type="button" onClick={() => moManHinh('db')}><LayoutGrid size={18} /> Bàn</button>}
             {xemQl && <button type="button" onClick={() => moManHinh('no')}><ReceiptText size={18} /> Lập phiếu thu{congNo.length ? <i>{congNo.length}</i> : null}</button>}
             <button type="button" onClick={() => moManHinh('hh')}><Tag size={18} /> Hàng hóa &amp; kho</button>
             <button type="button" onClick={() => moManHinh('pn')}><Warehouse size={18} /> Nhập hàng (bếp giao)</button>
@@ -1116,7 +1172,7 @@ export default function BanHangQuay() {
       {manHinh === 'no' && <CongNo ds={congNo} du={that ? noDb.du : null} onThu={(k) => setHop({ loai: 'thu_no', no: k })} />}
 
       {manHinh === 'toi' && that && <TongQuanCuaToi dienThoai={dienThoai} soTb={tbChuaDoc} chiNhanh={chiNhanh} caId={caMo?.id || null}
-        onVaoCa={!banKhongCa && (that.cap === 'nv' || !caMo) && !quayCuaCa(caMoDs, that.uid, chiNhanh) ? () => { moManHinh('ban'); setDtMan('chon'); } : null}
+        onVaoCa={!banKhongCa && !caChung && (that.cap === 'nv' || !caMo) && !quayCuaCa(caMoDs, that.uid, chiNhanh) ? () => { moManHinh('ban'); setDtMan('chon'); } : null}
         onKetCa={caMo && caMo.opened_by === that.uid ? () => setHop({ loai: 'ket_ca' }) : null} onMo={(k) => { moManHinh(k); if (k === 'ban') setDtMan('chon'); }} />}
       {manHinh === 'tem' && that && <InTem matHang={matHangKho} tonCN={tonCN} chiNhanh={chiNhanh} bangGia={bangGia} nhan={nhan} onVe={() => moManHinh(dienThoai ? 'them' : 'ban')} />}
       {manHinh === 'km' && that && xemQl && <KhuyenMai ds={khuyenMai} matHang={matHang} chiNhanh={chiNhanh} nhan={nhan} onDoi={() => napThat()} onVe={() => moManHinh(dienThoai ? 'them' : 'ban')} />}
@@ -1137,8 +1193,11 @@ export default function BanHangQuay() {
           })} />
       )}
 
-      {hop?.loai === 'ket_ca' && that && (caKet
-        ? <KetCaThat caMo={caKet} chiNhanh={chiNhanh} matHang={matHang} onDong={() => setHop(null)}
+      {hop?.loai === 'ket_ca' && caChung && (
+        <HopT tieuDe="Kết ca" onDong={() => setHop(null)}><p className="bhq-ghi">Ca {caMo.code} do <b>{caMo.opened_by_name || 'người khác'}</b> mở, cả quầy bán chung. {caMo.opened_by_name || 'Người đó'} hoặc Quản lý / Giám đốc đếm két và kết ca.{caMo.ends_at ? ` Tới ${gio(caMo.ends_at)} máy tự kết.` : ''}</p></HopT>
+      )}
+      {hop?.loai === 'ket_ca' && that && !caChung && (caKet
+        ? <KetCaThat caChung={theoBan} caMo={caKet} chiNhanh={chiNhanh} matHang={matHang} onDong={() => setHop(null)}
           onKet={(phieu) => { setCaMoDs((x) => ({ ...x, [chiNhanh]: null })); setHop(null); setBanIn({ banGiao: phieu }); nhan(`Đã đóng ca ${phieu.ma} — đã in phiếu bàn giao`); napThat(); }} />
         : <HopT tieuDe="Kết ca" onDong={() => setHop(null)}><p className="bhq-ghi">{chiNhanh} chưa mở ca nào.</p></HopT>)}
       {hop?.loai === 'ket_ca' && !that && (
@@ -1208,7 +1267,11 @@ export default function BanHangQuay() {
         </Hop>
       )}
 
-      {(caNguoiKhac || caCuCuaToi) && manHinh === 'ban' && !hop && !form && (
+      {hoiCaChung && manBan && !hop && !form && (
+        <VaoCaChung chiNhanh={chiNhanh} dsQuay={quayMo} onDoiChiNhanh={setChiNhanh} caMo={caMo} nguoi={nguoi} onVeApp={veApp} onDong={() => moManHinh('ls')}
+          onVao={() => { ghiLuu('bhq-ca-chung', caMo.id); setCaDaVao(caMo.id); }} />
+      )}
+      {(caNguoiKhac || caCuCuaToi) && manBan && !hop && !form && (
         <NhanCa chiNhanh={chiNhanh} dsQuay={quayMo} onDoiChiNhanh={setChiNhanh} caMo={caMo} cuaToi={caCuCuaToi} nguoi={nguoi}
           onVeApp={veApp} onDong={() => moManHinh('ls')} onTaiLai={() => napThat()} onKetCa={() => setHop({ loai: 'ket_ca' })}
           onNhan={(row) => {
@@ -1219,8 +1282,8 @@ export default function BanHangQuay() {
       )}
       {hop?.loai === 'doanh_so_nv' && that && <DoanhSoNv dsCuaHang={CHI_NHANH} duocLoai={quanLy} onDong={() => setHop(null)} />}
       {hop?.loai === 'xep_hang' && that && <XepHang onDong={() => setHop(null)} />}
-      {that && !caMo && manHinh === 'ban' && !hop && !form && !banKhongCa && (
-        <MoCa chiNhanh={chiNhanh} dsQuay={quayMo} onDoiChiNhanh={setChiNhanh} nguoi={nguoi} onVeApp={veApp} onDong={() => moManHinh('ls')} onTaiLai={() => napThat()}
+      {that && !caMo && manBan && !hop && !form && !banKhongCa && (
+        <MoCa caChung={theoBan} chiNhanh={chiNhanh} dsQuay={quayMo} onDoiChiNhanh={setChiNhanh} nguoi={nguoi} onVeApp={veApp} onDong={() => moManHinh('ls')} onTaiLai={() => napThat()}
           onMo={(row) => { setCaMoDs((x) => ({ ...x, [chiNhanh]: row })); nhan(`Đã vào ca ${row.code} · đầu ca ${so(row.opening_cash)}`); }} />
       )}
       {hop?.loai === 'xin_duyet' && (
@@ -1618,7 +1681,7 @@ function DienThoai({
     // phương thức · tài khoản + VietQR · nút xanh "Thanh toán".
     return (
       <div className="kvm kvm-tt-man">
-        <header className="kvm-dau trang"><button type="button" aria-label="Quay lại" onClick={() => setDtMan('gio')}><ChevronLeft size={26} /></button><h1>Thanh toán</h1>
+        <header className="kvm-dau trang"><button type="button" aria-label="Quay lại" onClick={() => setDtMan('gio')}><ChevronLeft size={26} /></button><h1>Thanh toán{hd.donBan ? ` · ${hd.donBan.ten}` : ''}</h1>
           <button type="button" aria-label="Chia sẻ tạm tính" onClick={chiaSeTamTinh}><Share2 size={22} /></button>
           <button type="button" aria-label="In tạm tính" onClick={inTamTinh}><Printer size={22} /></button></header>
         <div className="kvm-than">

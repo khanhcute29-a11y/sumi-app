@@ -108,7 +108,7 @@ function ghiNhapCa(d) {
   try { if (d) localStorage.setItem(KHOA_NHAP_CA, JSON.stringify({ ...d, luc: Date.now() })); else localStorage.removeItem(KHOA_NHAP_CA); } catch { /* bỏ qua */ }
 }
 
-export function MoCa({ chiNhanh, dsQuay, onDoiChiNhanh, nguoi, onMo, onVeApp, onDong, onTaiLai }) {
+export function MoCa({ caChung = false, chiNhanh, dsQuay, onDoiChiNhanh, nguoi, onMo, onVeApp, onDong, onTaiLai }) {
   const [tien, setTien] = useState('');
   const [lyDoChi, setLyDoChi] = useState(''); // két ít hơn ca trước vì đã chi tiền ra — ghi rõ chi gì
   const [anh, setAnh] = useState(null);
@@ -156,7 +156,7 @@ export function MoCa({ chiNhanh, dsQuay, onDoiChiNhanh, nguoi, onMo, onVeApp, on
     <HopT tieuDe={`Vào ca · ${chiNhanh}`} onDong={roi(onDong)}
       chan={<><button type="button" className="bhq-nut phu" onClick={roi(onVeApp)}>{hoiRoi ? 'Vẫn thoát' : 'Về app Sumi'}</button><button type="button" className="bhq-nut chinh" disabled={dang || dangAnh} onClick={mo}>{dang ? 'Đang vào ca…' : 'Vào ca · bắt đầu bán'}</button></>}>
       <ChonQuay chiNhanh={chiNhanh} dsQuay={dsQuay} onDoi={dang ? null : onDoiChiNhanh} />
-      <p className="bhq-ghi">Chào {nguoi}. Bấm Vào ca là bán được. Mọi hoá đơn trong ca tính doanh số cho bạn.</p>
+      <p className="bhq-ghi">Chào {nguoi}. Bấm Vào ca là bán được. {caChung ? 'Cả quầy bán chung ca và két này, ai thu tiền thì hoá đơn ghi tên người đó.' : 'Mọi hoá đơn trong ca tính doanh số cho bạn.'}</p>
       <div className="mc-dau">
         <div><span>Tiền đầu ca</span><b>{so(truoc ? truoc.so : 0)}</b></div>
         <small>{truoc
@@ -952,7 +952,7 @@ export function ChiKet({ caMo, laQl = false, uid, onDong, onXong }) {
   );
 }
 
-export function KetCaThat({ caMo, chiNhanh, matHang = [], onDong, onKet }) {
+export function KetCaThat({ caChung = false, caMo, chiNhanh, matHang = [], onDong, onKet }) {
   const [dem, setDem] = useState('');
   const [ghi, setGhi] = useState('');
   const [anh, setAnh] = useState(null);
@@ -1026,7 +1026,7 @@ export function KetCaThat({ caMo, chiNhanh, matHang = [], onDong, onKet }) {
       <HopT tieuDe={`Đã kết ca ${xong.ma}`}
         chan={<button type="button" className="bhq-nut chinh" onClick={() => onKet(xong)}>In phiếu bàn giao</button>}>
         <div className="bhq-bang">
-          <div className="lon"><span>Doanh số ca của {caMo.opened_by_name || 'bạn'}</span><b className="xanh-la">{so(xong.doanhSo)}</b></div>
+          <div className="lon"><span>{caChung ? 'Doanh số cả quầy' : `Doanh số ca của ${caMo.opened_by_name || 'bạn'}`}</span><b className="xanh-la">{so(xong.doanhSo)}</b></div>
           {xong.dsCkCho > 0 && <div><span>CK chờ xác nhận (tính khi tiền về)</span><b>{so(xong.dsCkCho)}</b></div>}
           {xong.dsNo > 0 && <div><span>Khách còn nợ (tính khi trả)</span><b>{so(xong.dsNo)}</b></div>}
           <div><span>Số hoá đơn</span><b>{xong.soHoaDon}</b></div>

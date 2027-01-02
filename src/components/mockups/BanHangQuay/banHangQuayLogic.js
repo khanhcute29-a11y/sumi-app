@@ -89,7 +89,7 @@ export function taoMatHang(products) {
 // món riêng; quầy khác hiện hàng bánh như cũ, không thấy món riêng của quầy kia.
 export const quayCoMonRieng = (matHang, cn) => matHang.some((m) => m.quay === cn);
 // Thực đơn riêng xếp theo nhóm rồi giá thấp → cao cho dễ bấm; nhóm mới thêm nằm trước Topping.
-const THU_TU_MON = ['Mì ý', 'Bánh canh', 'Hamburger'];
+const THU_TU_MON = ['Võ Kí Mì Gia', 'Mì ý', 'Bánh canh', 'Hamburger'];
 const hangNhom = (m) => { const i = THU_TU_MON.indexOf(m.danhMuc); return i >= 0 ? i : m.danhMuc === 'Topping' ? 99 : 50; };
 export function hangCuaQuay(matHang, cn) {
   if (cn === 'tat_ca') return matHang;
