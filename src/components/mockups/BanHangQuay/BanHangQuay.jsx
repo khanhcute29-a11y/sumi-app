@@ -450,7 +450,7 @@ export default function BanHangQuay() {
         if (n?.notification_type !== 'pos_ban_hang') return;
         playOnce(`pos:${n.id}`, () => {
           if (n.severity === 'warning') [0, 700, 1400].forEach((ms) => setTimeout(() => playNotificationSound('task_deadline'), ms));
-          else playNotificationSound(n.sound_key);
+          else playNotificationSound(String(n.event_key || '').startsWith('pos-goi-mon:') ? 'cash_complete' : n.sound_key);
           nhanRef.current?.([n.title, n.body].filter(Boolean).join(' · '), null, 12000);
         });
       }).subscribe();
