@@ -70,7 +70,7 @@ await ok('Đóng ca: đếm 450k', async()=>{const s=await v(`select public.pos_
 await ok('Đóng ca báo sếp', ()=>v(`select title from notifications where event_key like 'pos-dong-ca%'`));
 await chan('NV huỷ HĐ ca đã đóng', ()=>q(`select public.pos_huy_hd('${id1}','khách đổi ý')`),'ca đã đóng');
 await as(GD);
-await ok('GĐ huỷ HĐ ca cũ được + báo sếp', async()=>{await q(`select public.pos_huy_hd('${id1}','khách đổi ý')`); return [await ton(), await v(`select count(*)::int from notifications where event_key like 'pos-huy-hd%'`)];},[18,1]);
+await ok('GĐ huỷ HĐ ca cũ được + báo sếp', async()=>{await q(`select public.pos_huy_hd('${id1}','khách đổi ý')`); return [await ton(), await v(`select count(*)::int from notifications where event_key like 'pos-huy-hd:${id1}%'`)];},[18,1]);
 await q(`select public.pos_luu_gia_von('${P1}',null,30000)`);
 await ok('Báo cáo GĐ có giá vốn', async()=>{const b=await v(`select public.pos_bao_cao('Vĩnh Phú 42',now()-interval '1 day',now()+interval '1 day')`); return [b.so_hd,b.so_huy,b.gia_von,b.huy_gia_von,b.tien_mat];},[3,2,90000,90000,153000]);
 await as(QL);
