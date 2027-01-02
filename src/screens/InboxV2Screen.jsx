@@ -6,7 +6,7 @@ import { playNotificationSound } from '../lib/sound';
 // không cần mở Hộp thư) — tránh kêu chồng bằng cách không phát lại ở đây.
 const HANDLED_GLOBALLY = new Set([
   'company_announcement', 'task_assigned', 'task_reminder',
-  'task_progress', 'expense_claim', 'salary_advance', 'chat_mention', 'task_deadline_alert',
+  'task_progress', 'expense_claim', 'salary_advance', 'chat_mention', 'task_deadline_alert', 'pos_ban_hang',
 ]);
 
 const LABELS = {
@@ -23,6 +23,7 @@ const LABELS = {
   expense_claim: 'Đề nghị chi',
   salary_advance: 'Tạm ứng lương',
   incident: 'Sự cố',
+  pos_ban_hang: 'Bán tại quầy',
   task_progress: 'Cập nhật công việc',
   chat_mention: 'Được nhắc đến',
   task_deadline_alert: 'Sắp/đã tới hạn việc',
@@ -91,6 +92,9 @@ export default function InboxV2Screen() {
         load().catch(() => {});
       }
     }
+
+    // Tin bán tại quầy: mở màn Bán tại quầy, không phải màn Đơn hàng.
+    if (n.notification_type === 'pos_ban_hang') { window.location.href = '/?mockup=ban-hang'; return; }
 
     // 2) Mở đúng nơi. Có entity_id là đơn hàng -> mở THẲNG chi tiết đơn đó,
     //    thay vì chỉ nhảy tới danh sách chung.

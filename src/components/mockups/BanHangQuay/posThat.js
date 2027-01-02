@@ -80,6 +80,7 @@ export const lapPhieuQuy = ({ id, caId, kind, tien, lyDo, loai, doiTuong, anh })
 export const luuKm = (p) => goi('pos_luu_km', { p });
 export const batKm = (id, bat) => goi('pos_bat_km', { p_id: id, p_bat: bat });
 export const thongKeKm = () => goi('pos_km_thong_ke');
+export const vaoBanChung = (shiftId) => goi('pos_vao_ban_chung', { p_shift: shiftId });
 export const huyChiKet = (id, lyDo) => goi('pos_huy_chi_ket', { p_id: id, p_reason: lyDo });
 
 // ── Bật chạy thật? Cờ pos_ban_hang_that bật (hoặc tài khoản nằm trong danh sách thử) + đã đăng nhập + tài khoản đã duyệt.

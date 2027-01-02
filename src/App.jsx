@@ -331,8 +331,8 @@ function OpsApp({ onSignOut }) {
             return;
           }
 
-          // Bán tại quầy báo Giám đốc (huỷ món, thiếu két, kết ca…): hiện ở mọi
-          // màn của app. Database chỉ ghi dòng này cho Giám đốc nên nhân viên không thấy.
+          // Bán tại quầy (gọi món, huỷ món, thiếu két, kết ca…): hiện ở mọi màn của
+          // app. Database quyết ai nhận: Giám đốc, riêng gọi/huỷ món thêm người trong ca.
           if (n.notification_type === 'pos_ban_hang') {
             const goiMon = String(n.event_key || '').startsWith('pos-goi-mon:');
             playOnce('pos:' + n.id, () => {

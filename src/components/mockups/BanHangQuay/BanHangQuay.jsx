@@ -20,7 +20,7 @@ import {
 } from './banHangQuayLogic';
 import {
   kiemTraThat, taiDuLieu, taiLo, taiViecCho, laKeToan, goi, goiHoacXep, xepHang, dsCho, guiHangDoi, demCho, boViecLoi, guiLaiViecLoi, laLoiMang, chuLoi, maMoi, tachId,
-  LOAI_LEN_DB, phieuTuDb, lapBanDoHang, congNoTuDb, taiAnh, docAnhBan, taiAnhDaNen,
+  LOAI_LEN_DB, phieuTuDb, lapBanDoHang, congNoTuDb, taiAnh, docAnhBan, taiAnhDaNen, vaoBanChung,
 } from './posThat';
 import {
   HopT, MoCa, NhanCa, XinDuyet, ViecCho, QrChuyenKhoan, ThietLapQuay, DatCoc, LayBanhDat, NhanHang, ChupAnh, NhatKy, BaoCaoThat, KetCaThat, DoanhSoNv, XepHang, BaoCaoCuoiNgay, HangQuay, ChiKet, SoQuy, KmChon, KhuyenMai, InTem, TraHang, TraHangDs,
@@ -437,15 +437,15 @@ export default function BanHangQuay() {
     setBao({ msg, hoaDon });
     baoHen.current = setTimeout(() => setBao(null), lau || (hoaDon ? 6000 : 2600));
   };
-  // Giám đốc đang mở màn này thì tin huỷ món, thiếu két… hiện ngay (màn khác của app do App.jsx lo).
+  // Đang mở màn này thì tin gọi món, huỷ món… hiện ngay (màn khác của app do App.jsx lo). Ai nhận tin nào do database quyết.
   const nhanRef = useRef(null);
   nhanRef.current = nhan;
-  const uidGD = that?.cap === 'gd' ? that.uid : null;
+  const uidBao = that?.uid || null;
   useEffect(() => {
-    if (!uidGD) return undefined;
+    if (!uidBao) return undefined;
     initAudioUnlock(); // mở thẳng màn này thì App.jsx không chạy → tự mở khoá âm thanh, không thì chuông câm
     const ch = supabase.channel(`ban-hang-quay-bao-sep-v1-${Math.random().toString(36).slice(2, 8)}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_profile_id=eq.${uidGD}` }, (p) => {
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_profile_id=eq.${uidBao}` }, (p) => {
         const n = p.new;
         if (n?.notification_type !== 'pos_ban_hang') return;
         playOnce(`pos:${n.id}`, () => {
@@ -455,7 +455,7 @@ export default function BanHangQuay() {
         });
       }).subscribe();
     return () => { supabase.removeChannel(ch); };
-  }, [uidGD]);
+  }, [uidBao]);
   const nguoi = ca.nguoi;
   // Thêm hàng hoá mới (như KiotViet): chỉ thêm trong phiên xem thử, không ghi vào hệ thống.
   const themHangMoi = (m, tonDau) => {
@@ -908,6 +908,9 @@ export default function BanHangQuay() {
   const caChung = caCuaAi && theoBan && cungNgay(caMo.opened_at, Date.now());
   const caNguoiKhac = caCuaAi && !caChung;
   const hoiCaChung = caChung && caDaVao !== caMo.id;
+  // Ghi tên vào ca chung để nhận tin gọi món / huỷ món của ca. Lỗi mạng thì lần mở sau ghi lại.
+  const caGhiTen = caChung && !hoiCaChung ? caMo.id : null;
+  useEffect(() => { if (caGhiTen) vaoBanChung(caGhiTen).catch(() => {}); }, [caGhiTen]);
   const manBan = manHinh === 'ban' || manHinh === 'db';
   // Ca của chính mình mở từ hôm trước (quên kết) → mời nhận ca mới, không bán lẫn vào ca hôm qua.
   const caCuCuaToi = !!(that && caMo && caMo.opened_by === that.uid && new Date(caMo.opened_at).toDateString() !== new Date().toDateString());
