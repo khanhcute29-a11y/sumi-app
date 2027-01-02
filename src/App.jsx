@@ -331,6 +331,23 @@ function OpsApp({ onSignOut }) {
             return;
           }
 
+          // Bán tại quầy báo Giám đốc (huỷ món, thiếu két, kết ca…): hiện ở mọi
+          // màn của app. Database chỉ ghi dòng này cho Giám đốc nên nhân viên không thấy.
+          if (n.notification_type === 'pos_ban_hang') {
+            playOnce('pos:' + n.id, () => {
+              playNotificationSound(n.sound_key);
+              showToast({
+                icon: n.severity === 'warning' ? '⚠️' : '🧾',
+                title: String(n.title || 'Bán tại quầy').replace(/^⚠️\s*/, ''),
+                message: n.body,
+                tone: n.severity === 'warning' ? 'warning' : 'info',
+                tab: 'inbox',
+                duration: 15000,
+              });
+            });
+            return;
+          }
+
           if (['task_progress', 'expense_claim', 'salary_advance', 'chat_mention', 'task_deadline_alert', 'star_reward', 'star_penalty'].includes(n.notification_type)) {
             playOnce(n.notification_type + ':' + n.id, () => {
               playNotificationSound(n.sound_key);
