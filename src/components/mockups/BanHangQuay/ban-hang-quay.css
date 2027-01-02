@@ -1055,8 +1055,15 @@ button.kv-xo-them:hover{background:var(--xanh-nhat)}
 .bct-the small{color:#67707a;font-size:12px}
 .bct-the .do,.bct .do{color:#b42318}
 .bct-the .xanh-la{color:#09663d}
-.bct-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
-@media (max-width:760px){.bct-2{grid-template-columns:1fr}}
+.bct-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+@media (max-width:760px){.bct-2{grid-template-columns:minmax(0,1fr)}}
+.bct-2.mot{grid-template-columns:minmax(0,1fr)}
+.bhq-bang>.bct-gio{display:block}
+.bct .bhq-bang>div>span,.bct-huy>span{min-width:0;overflow-wrap:anywhere}
+.bct .bhq-bang>div>b,.bct-huy>b{flex:none;text-align:right}
+.bct-o-huy{position:relative;text-align:left;font:inherit;color:inherit;background:#fff;border:1.5px solid #e3e6ea;border-radius:10px;padding:10px 30px 10px 12px;display:flex;flex-direction:column;gap:2px;min-height:44px;cursor:pointer}
+.bct-o-huy>svg{position:absolute;right:8px;top:50%;margin-top:-9px;color:#67707a}
+.bct-huy-ky button{min-height:44px;flex:1 1 auto}
 .bct-2 h4{margin:8px 0 4px}
 .bct-gio>div{display:grid;grid-template-columns:34px minmax(0,1fr) 90px 44px;gap:6px;align-items:center;font-size:13px;padding:2px 0}
 .bct-gio i{display:block;height:10px;border-radius:5px;background:#0070F4;min-width:2px}

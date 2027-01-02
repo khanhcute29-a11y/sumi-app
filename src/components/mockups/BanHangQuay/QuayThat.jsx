@@ -790,9 +790,96 @@ function khoangKy(k) {
   const d = new Date(); d.setHours(0, 0, 0, 0); const homNay = d.getTime();
   if (k === 'hom_qua') return [homNay - 86400000, homNay];
   if (k === '7_ngay') return [homNay - 6 * 86400000, homNay + 86400000];
+  if (k === '30_ngay') { const t = new Date(d); t.setDate(t.getDate() - 29); return [t.getTime(), homNay + 86400000]; }
   if (k === 'thang_nay') { const t = new Date(d); t.setDate(1); return [t.getTime(), homNay + 86400000]; }
   return [homNay, homNay + 86400000];
 }
+// Khoảng ngày tự chọn, tính trọn ngày cuối. Chọn sai thì báo lỗi bằng chữ.
+function khoangTuChon(tu, den) {
+  if (!tu || !den) throw new Error('Chọn đủ từ ngày và đến ngày');
+  if (tu > den) throw new Error('"Từ ngày" phải trước hoặc bằng "Đến ngày"');
+  const c = new Date(dauNgay(den)); c.setDate(c.getDate() + 1);
+  return [dauNgay(tu), c.getTime()];
+}
+// Mọi thứ bị huỷ trong khoảng (tính theo LÚC HUỶ): hoá đơn đã huỷ + món huỷ ở bàn.
+// Database trả mỗi lần 50 lần huỷ món gần nhất, nên còn nữa thì hỏi tiếp phần cũ hơn.
+async function taiHuy(store, a, b) {
+  const tu = new Date(a).toISOString();
+  const layHd = layHetTrang(() => {
+    let q = supabase.from('pos_invoices').select('id, code, store_location, total, cancel_reason, cancelled_by_name, cancelled_at, created_at, pos_invoice_lines(name, size, qty)')
+      .eq('status', 'huy').gte('cancelled_at', tu).lt('cancelled_at', new Date(b).toISOString());
+    if (store) q = q.eq('store_location', store);
+    return q.order('cancelled_at', { ascending: false }).order('id');
+  });
+  const layMon = async () => {
+    let den = b; let mon = []; let tong = null;
+    for (let lan = 0; lan < 40; lan += 1) {
+      const r = await goi('pos_bao_cao_ban', { p_store: store, p_from: tu, p_to: new Date(den).toISOString() });
+      if (!tong) tong = { sl: Number(r?.huy_sl) || 0, tien: Number(r?.huy_tien) || 0 };
+      const trang = r?.huy || [];
+      if (trang.length < 50) { mon = mon.concat(trang); break; }
+      const cuoi = new Date(trang[trang.length - 1].luc).getTime();
+      const giu = trang.filter((x) => new Date(x.luc).getTime() > cuoi); // các dòng trùng lúc cuối lấy lại ở lần sau
+      if (!giu.length) { mon = mon.concat(trang); break; }
+      mon = mon.concat(giu); den = cuoi + 1;
+    }
+    return { mon, tong };
+  };
+  const [rHd, m] = await Promise.all([layHd, layMon()]);
+  if (rHd.error) throw new Error(rHd.error.message);
+  const hd = rHd.data;
+  return { hd, hdTien: hd.reduce((t, h) => t + Number(h.total), 0), mon: m.mon, monSl: m.tong.sl, monTien: m.tong.tien };
+}
+
+const KY_HUY = [['hom_nay', 'Hôm nay'], ['7_ngay', '1 tuần'], ['30_ngay', '1 tháng'], ['tuy_chinh', 'Tuỳ chỉnh']];
+function ChiTietHuy({ store, kyDau, tuDau, denDau, onDong }) {
+  const [ky, setKy] = useState(kyDau);
+  const [tu, setTu] = useState(tuDau);
+  const [den, setDen] = useState(denDau);
+  const [d, setD] = useState(null);
+  const [loi, setLoi] = useState('');
+  useEffect(() => {
+    let bo = false;
+    setD(null); setLoi('');
+    let k;
+    try { k = ky === 'tuy_chinh' ? khoangTuChon(tu, den) : khoangKy(ky); } catch (e) { setLoi(e.message); return undefined; }
+    taiHuy(store, k[0], k[1]).then((r) => { if (!bo) setD(r); }).catch((e) => { if (!bo) setLoi(chuLoi(e)); });
+    return () => { bo = true; };
+  }, [store, ky, tu, den]);
+  return (
+    <HopT tieuDe={`Đã huỷ · ${store || 'Tất cả cửa hàng'}`} onDong={onDong} rong>
+      <nav className="bhq-tab bct-huy-ky">{KY_HUY.map(([k, l]) => <button key={k} type="button" className={ky === k ? 'on' : ''} onClick={() => setKy(k)}>{l}</button>)}</nav>
+      {ky === 'tuy_chinh' && (
+        <div className="bct-khoang">
+          <label>Từ ngày<input type="date" value={tu} max={den || undefined} onChange={(e) => setTu(e.target.value)} /></label>
+          <label>Đến ngày<input type="date" value={den} min={tu || undefined} max={ngayO(Date.now())} onChange={(e) => setDen(e.target.value)} /></label>
+        </div>
+      )}
+      <Loi chu={loi} />
+      {!d && !loi && <p className="bhq-ghi">Đang tải…</p>}
+      {d && <>
+        <section className="bhq-bang">
+          <h4>Hoá đơn đã huỷ</h4>
+          {d.hd.length > 0 && <div className="lon"><span>{so(d.hd.length)} hoá đơn</span><b className="do">{so(d.hdTien)}</b></div>}
+          {d.hd.map((h) => (
+            <div key={h.id} className="bct-huy"><span>{h.code}<small>{h.cancelled_by_name} huỷ {ngayGio(h.cancelled_at)}{!store && ` · ${h.store_location}`} · {h.cancel_reason}</small>
+              <small>{(h.pos_invoice_lines || []).map((l) => `${so(l.qty)} × ${l.name}${l.size ? ` ${l.size}` : ''}`).join(', ')}</small></span><b className="do">{so(h.total)}</b></div>
+          ))}
+          {!d.hd.length && <p className="bhq-rong">Không huỷ hoá đơn nào</p>}
+        </section>
+        <section className="bhq-bang">
+          <h4>Món huỷ ở bàn (chưa tính tiền)</h4>
+          {d.monSl > 0 && <div className="lon"><span>{so(d.monSl)} phần</span><b className="do">{so(d.monTien)}</b></div>}
+          {d.mon.map((h, i) => (
+            <div key={i} className="bct-huy"><span>{h.sl} × {h.mon}{h.da_ra ? <b className="do"> đã ra món</b> : null}<small>{h.ten} huỷ {ngayGio(h.luc)} · {h.don} · {h.ly_do}</small></span><b className="do">{so(h.tien)}</b></div>
+          ))}
+          {!d.monSl && <p className="bhq-rong">Không huỷ món nào</p>}
+        </section>
+      </>}
+    </HopT>
+  );
+}
+
 export function BaoCaoThat({ chiNhanh, laGD, dienThoai }) {
   const [ky, setKy] = useState('hom_nay');
   const [tu, setTu] = useState(() => ngayO(Date.now()));
@@ -800,21 +887,21 @@ export function BaoCaoThat({ chiNhanh, laGD, dienThoai }) {
   const [tatCa, setTatCa] = useState(false);
   const [bc, setBc] = useState(null);
   const [loi, setLoi] = useState('');
-  const [bcBan, setBcBan] = useState(null); // quầy bán theo bàn: tách tiền Võ Kí + món đã huỷ
+  const [bcBan, setBcBan] = useState(null); // quầy bán theo bàn: tách tiền Võ Kí và bánh
+  const [huy, setHuy] = useState(null);
+  const [moHuy, setMoHuy] = useState(false);
   useEffect(() => {
     let bo = false;
-    setBc(null); setBcBan(null); setLoi('');
+    setBc(null); setBcBan(null); setHuy(null); setLoi('');
     let a; let b;
-    if (ky === 'tuy_chinh') {
-      if (!tu || !den) { setLoi('Chọn đủ từ ngày và đến ngày'); return; }
-      if (tu > den) { setLoi('"Từ ngày" phải trước hoặc bằng "Đến ngày"'); return; }
-      a = dauNgay(tu); b = dauNgay(den) + 86400000; // tính trọn ngày cuối
-    } else [a, b] = khoangKy(ky);
+    try { [a, b] = ky === 'tuy_chinh' ? khoangTuChon(tu, den) : khoangKy(ky); } catch (e) { setLoi(e.message); return undefined; }
     const p = { p_store: tatCa ? null : chiNhanh, p_from: new Date(a).toISOString(), p_to: new Date(b).toISOString() };
     goi('pos_bao_cao', p).then((r) => { if (!bo) setBc(r); }).catch((e) => { if (!bo) setLoi(chuLoi(e)); });
     goi('pos_bao_cao_ban', p).then((r) => { if (!bo) setBcBan(r); }).catch(() => {}); // máy chủ chưa có hàm này thì ẩn phần này
+    taiHuy(p.p_store, a, b).then((r) => { if (!bo) setHuy(r); }).catch(() => {}); // lỗi thì ô Huỷ vẫn bấm được, mở ra tải lại
     return () => { bo = true; };
   }, [ky, tu, den, chiNhanh, tatCa]);
+  const ngayHuy = ky === 'tuy_chinh' ? [tu, den] : khoangKy(ky).map((t, i) => ngayO(t - i));
   const doiTruoc = bc ? bc.doanh_thu - bc.ky_truoc.doanh_thu : 0;
   const maxGio = useMemo(() => Math.max(1, ...(bc?.theo_gio || []).map((g) => Number(g.tien))), [bc]);
   const tru = (x) => (Number(x) ? `−${so(x)}` : '0');
@@ -839,23 +926,19 @@ export function BaoCaoThat({ chiNhanh, laGD, dienThoai }) {
           <div><small>Doanh thu thuần</small><b>{so(bc.doanh_thu)}</b><small className={doiTruoc >= 0 ? 'xanh-la' : 'do'}>{doiTruoc >= 0 ? '▲' : '▼'} {so(Math.abs(doiTruoc))} so với kỳ trước</small></div>
           <div><small>Số hoá đơn</small><b>{bc.so_hd}</b><small>kỳ trước {bc.ky_truoc.so_hd}</small></div>
           {laGD && <div><small>Lãi gộp</small><b>{so(bc.doanh_thu - bc.gia_von)}</b><small>{bc.chua_co_gia_von ? `${bc.chua_co_gia_von} món chưa có giá vốn` : 'giá vốn đủ'}</small></div>}
-          <div><small>Huỷ hoá đơn</small><b className={bc.so_huy ? 'do' : ''}>{bc.so_huy}</b><small>{so(bc.tien_huy_hd)}</small></div>
+          <button type="button" className="bct-o-huy" onClick={() => setMoHuy(true)}>
+            <small>Huỷ hoá đơn, huỷ món</small>
+            <b className={huy && (huy.hd.length || huy.monSl) ? 'do' : ''}>{huy ? so(huy.hdTien + huy.monTien) : '…'}</b>
+            <small>{huy ? `${so(huy.hd.length)} hoá đơn · ${so(huy.monSl)} phần món` : 'Bấm để xem'}</small>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
         </div>
         {bcBan && (
-          <div className="bct-2">
+          <div className="bct-2 mot">
             <section className="bhq-bang">
               <h4>Võ Kí và bánh</h4>
               {(bcBan.nhom || []).map((n) => <R key={n.ten} t={`${n.ten} · ${so(n.sl)} phần · ${n.so_hd} HĐ`} v={so(n.tien)} />)}
               <p className="bhq-ghi">Cộng lại đúng bằng doanh thu thuần. Hoá đơn có cả mì và bánh thì tính ở cả hai dòng.</p>
-            </section>
-            <section className="bhq-bang">
-              <h4>Món đã huỷ ở bàn</h4>
-              {bcBan.huy_sl > 0 && <R t={`Tổng ${so(bcBan.huy_sl)} phần`} v={so(bcBan.huy_tien)} am lon />}
-              {(bcBan.huy || []).map((h, i) => (
-                <div key={i} className="bct-huy"><span>{h.sl} × {h.mon}{h.da_ra ? <b className="do"> đã ra món</b> : null}<small>{h.ten} · {ngayGio(h.luc)} · {h.don} · {h.ly_do}</small></span><b className="do">{so(h.tien)}</b></div>
-              ))}
-              {(bcBan.huy || []).length >= 50 && <p className="bhq-ghi">Chỉ hiện 50 lần gần nhất.</p>}
-              {!bcBan.huy_sl && <p className="bhq-rong">Không huỷ món nào</p>}
             </section>
           </div>
         )}
@@ -895,6 +978,7 @@ export function BaoCaoThat({ chiNhanh, laGD, dienThoai }) {
           </section>
         </div>
       </>}
+      {moHuy && <ChiTietHuy store={tatCa ? null : chiNhanh} kyDau={ky === 'hom_nay' || ky === '7_ngay' ? ky : 'tuy_chinh'} tuDau={ngayHuy[0]} denDau={ngayHuy[1]} onDong={() => setMoHuy(false)} />}
     </main>
   );
 }
