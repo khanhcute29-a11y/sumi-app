@@ -335,7 +335,9 @@ function OpsApp({ onSignOut }) {
           // màn của app. Database chỉ ghi dòng này cho Giám đốc nên nhân viên không thấy.
           if (n.notification_type === 'pos_ban_hang') {
             playOnce('pos:' + n.id, () => {
-              playNotificationSound(n.sound_key);
+              // Cảnh báo (huỷ món, thiếu két) kêu rõ 3 nhịp; tin thường chỉ "ting" nhẹ.
+              if (n.severity === 'warning') [0, 700, 1400].forEach((ms) => setTimeout(() => playNotificationSound('task_deadline'), ms));
+              else playNotificationSound(n.sound_key);
               showToast({
                 icon: n.severity === 'warning' ? '⚠️' : '🧾',
                 title: String(n.title || 'Bán tại quầy').replace(/^⚠️\s*/, ''),

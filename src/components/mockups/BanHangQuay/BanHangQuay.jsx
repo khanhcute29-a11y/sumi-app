@@ -12,7 +12,7 @@ import {
 const veApp = () => { window.location.href = '/'; };
 import { supabase } from '../../../lib/supabaseClient';
 import { layHetTrang } from '../../../lib/featureFlags';
-import { playNotificationSound, playOnce } from '../../../lib/sound';
+import { initAudioUnlock, playNotificationSound, playOnce } from '../../../lib/sound';
 import { useQuayDong, boQuayDong, quayDangDong } from '../../../lib/quayDong';
 import {
   CHI_NHANH, DANH_MUC, THU_KHAC_GOI_Y, LOAI_PHIEU, LY_DO_HUY, LY_DO_HUY_HD, LOAI_NOI_BO, LUAN_CHUYEN,
@@ -443,11 +443,16 @@ export default function BanHangQuay() {
   const uidGD = that?.cap === 'gd' ? that.uid : null;
   useEffect(() => {
     if (!uidGD) return undefined;
+    initAudioUnlock(); // mở thẳng màn này thì App.jsx không chạy → tự mở khoá âm thanh, không thì chuông câm
     const ch = supabase.channel(`ban-hang-quay-bao-sep-v1-${Math.random().toString(36).slice(2, 8)}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_profile_id=eq.${uidGD}` }, (p) => {
         const n = p.new;
         if (n?.notification_type !== 'pos_ban_hang') return;
-        playOnce(`pos:${n.id}`, () => { playNotificationSound(n.sound_key); nhanRef.current?.([n.title, n.body].filter(Boolean).join(' · '), null, 12000); });
+        playOnce(`pos:${n.id}`, () => {
+          if (n.severity === 'warning') [0, 700, 1400].forEach((ms) => setTimeout(() => playNotificationSound('task_deadline'), ms));
+          else playNotificationSound(n.sound_key);
+          nhanRef.current?.([n.title, n.body].filter(Boolean).join(' · '), null, 12000);
+        });
       }).subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [uidGD]);
