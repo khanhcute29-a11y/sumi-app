@@ -132,7 +132,7 @@
 .db-them-ban{display:flex;gap:8px;padding:6px 0;align-items:center}
 .db-them-ban input{flex:1;min-width:0}
 .db-them-ban button{white-space:nowrap}
-.bhq .bhq-nut.chinh.do{background:#c62828;border-color:#c62828}
+.bhq .bhq-nut.chinh.do{background:#c62828;border-color:#c62828;color:#fff!important}
 
 /* Dải nhắc trong lúc tính tiền cho 1 bàn */
 .db-dang-tinh{display:flex;align-items:center;gap:8px;background:#E9F8EE;color:#0f5f31;padding:4px 6px 4px 12px;min-height:46px;flex:0 0 auto}
