@@ -196,11 +196,11 @@ function ChiTietDon({ d, ten, theoId, banDs, dons, nhan, nhanDon, nap, onLui, on
             );
           })}
         </ul>
-        <button type="button" className="db-huy-don" onClick={() => moHop({ loai: 'huy_don' })}><Trash2 size={17} />{tt.phanChuaTra ? 'Huỷ các món chưa trả tiền' : 'Huỷ đơn'}</button>
       </div>
       <footer className="db-chan">
         <div className="tong"><span>{tt.phan} phần{tt.traMotPhan ? ` · đã trả ${so(tt.tong - tt.conThu)}` : ''}</span><b>{tt.daTraHet ? 'Đã trả đủ ' : tt.traMotPhan ? 'Còn ' : ''}{so(tt.daTraHet ? tt.tong : tt.conThu)}</b></div>
-        <div className="hang">
+        <div className={`hang ${tt.phanChuaTra > 1 ? 'bon' : ''}`}>
+          {!tt.daTraHet && <button type="button" className="db-nut huy" onClick={() => moHop({ loai: 'huy_don' })}><Trash2 size={18} />Huỷ đơn</button>}
           <button type="button" className="db-nut vien" onClick={onThemMon}><Plus size={19} />Thêm món</button>
           {tt.phanChuaTra > 1 && <button type="button" className="db-nut vien" onClick={() => moHop({ loai: 'tach' })}>Tách bill</button>}
           {tt.phanChuaTra > 0
