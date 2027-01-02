@@ -1045,30 +1045,6 @@ button.kv-xo-them:hover{background:var(--xanh-nhat)}
 .nk-dong{display:grid;grid-template-columns:110px 130px minmax(0,1fr);gap:4px 10px;padding:8px 0;border-bottom:1px solid #eef0f2;font-size:13.5px}
 .nk-dong small{grid-column:1/-1;color:#67707a}
 @media (max-width:520px){.nk-dong{grid-template-columns:1fr 1fr}.nk-dong>span:nth-child(3){grid-column:1/-1}}
-.bct{padding:16px;overflow:auto}
-.bct.dt{padding:12px 12px 90px}
-.bct-dau{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
-.bct-dau h2{margin:0;font-size:18px;flex:1 1 100%}
-.bct-the{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
-.bct-the>div{background:#fff;border:1.5px solid #e3e6ea;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
-.bct-the b{font-size:20px}
-.bct-the small{color:#67707a;font-size:12px}
-.bct-the .do,.bct .do{color:#b42318}
-.bct-the .xanh-la{color:#09663d}
-.bct-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
-@media (max-width:760px){.bct-2{grid-template-columns:minmax(0,1fr)}}
-.bct-2.mot{grid-template-columns:minmax(0,1fr)}
-.bhq-bang>.bct-gio{display:block}
-.bct .bhq-bang>div>span,.bct-huy>span{min-width:0;overflow-wrap:anywhere}
-.bct .bhq-bang>div>b,.bct-huy>b{flex:none;text-align:right}
-.bct-o-huy{position:relative;text-align:left;font:inherit;color:inherit;background:#fff;border:1.5px solid #e3e6ea;border-radius:10px;padding:10px 30px 10px 12px;display:flex;flex-direction:column;gap:2px;min-height:44px;cursor:pointer}
-.bct-o-huy>svg{position:absolute;right:8px;top:50%;margin-top:-9px;color:#67707a}
-.bct-huy-ky button{min-height:44px;flex:1 1 auto}
-.bct-2 h4{margin:8px 0 4px}
-.bct-gio>div{display:grid;grid-template-columns:34px minmax(0,1fr) 90px 44px;gap:6px;align-items:center;font-size:13px;padding:2px 0}
-.bct-gio i{display:block;height:10px;border-radius:5px;background:#0070F4;min-width:2px}
-.bct-gio b{text-align:right}
-.bct-gio small{color:#67707a}
 
 /* ── Điện thoại · màn Thanh toán theo app KiotViet (thẻ bo tròn, thanh phương thức xám, thẻ VietQR) ── */
 .kvm-tt-man .kvm-dau.trang h1{font-size:22px;font-weight:500}
@@ -1102,9 +1078,6 @@ button.kv-xo-them:hover{background:var(--xanh-nhat)}
 .kvm-ct-tt.cho{background:#FFF4E0;color:#B25E00}
 .kvm-ct-the.tien>div.ck-cho{min-height:0;border-bottom:0;padding:4px 0 8px;font-size:14px;color:#B25E00;justify-content:flex-end;text-align:right}
 .kvm-tt-man .kvm-chan .kv-nut-tt{min-height:56px;font-size:20px;font-weight:500;border-radius:12px}
-.bct-khoang{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:10px;margin:0}
-.bct-khoang label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--chu-phu);flex:1 1 150px}
-.bct-khoang input{min-height:44px;padding:0 12px;border:1px solid var(--vien);border-radius:10px;background:#fff;font:inherit;font-size:16px;color:var(--chu)}
 .kv-viec-loi{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:61;max-width:calc(100% - 32px);min-height:44px;border:0;border-radius:12px;background:#b42318;color:#fff!important;font-weight:600;font-size:14px;padding:10px 14px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
 .bhq-nhan-tt{font-style:normal;font-size:12px;font-weight:600;border-radius:6px;padding:2px 7px;margin-left:6px;white-space:nowrap;background:#FFF4E0;color:#B25E00}
 .bhq-nhan-tt.san{background:#E3F6EA;color:#11883E}

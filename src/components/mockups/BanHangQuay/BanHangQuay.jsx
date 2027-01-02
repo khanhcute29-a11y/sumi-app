@@ -23,8 +23,9 @@ import {
   LOAI_LEN_DB, phieuTuDb, lapBanDoHang, congNoTuDb, taiAnh, docAnhBan, taiAnhDaNen, vaoBanChung,
 } from './posThat';
 import {
-  HopT, MoCa, NhanCa, XinDuyet, ViecCho, QrChuyenKhoan, ThietLapQuay, DatCoc, LayBanhDat, NhanHang, ChupAnh, NhatKy, BaoCaoThat, KetCaThat, DoanhSoNv, XepHang, BaoCaoCuoiNgay, HangQuay, ChiKet, SoQuy, KmChon, KhuyenMai, InTem, TraHang, TraHangDs,
+  HopT, MoCa, NhanCa, XinDuyet, ViecCho, QrChuyenKhoan, ThietLapQuay, DatCoc, LayBanhDat, NhanHang, ChupAnh, NhatKy, KetCaThat, DoanhSoNv, XepHang, BaoCaoCuoiNgay, HangQuay, ChiKet, SoQuy, KmChon, KhuyenMai, InTem, TraHang, TraHangDs,
 } from './QuayThat';
+import BaoCaoThat from './BaoCaoTongQuan';
 import DonBan, { VaoCaChung } from './DonBan';
 import { chuaTra, gomDong, tomTatDon } from './donBanLogic';
 import './ban-hang-quay.css';
@@ -1203,7 +1204,7 @@ export default function BanHangQuay() {
       {manHinh === 'th' && that && <TraHangDs chiNhanh={chiNhanh} traHangs={traHangs} hoaDons={daBan.filter((h) => traDuoc(h))}
         onVe={() => moManHinh(dienThoai ? 'them' : 'ban')} onTra={moTraHang} />}
       {manHinh === 'cn' && that && <BaoCaoCuoiNgay key={chiNhanh} chiNhanh={chiNhanh} onVe={() => moManHinh(dienThoai ? 'them' : 'ban')} onMoHoaDon={() => moManHinh('ls')} />}
-      {manHinh === 'ngay' && that && <BaoCaoThat chiNhanh={chiNhanh} laGD={that.cap === 'gd' && !xemNV} dienThoai={dienThoai} />}
+      {manHinh === 'ngay' && that && <BaoCaoThat key={chiNhanh} chiNhanh={chiNhanh} uid={that.uid} laGD={that.cap === 'gd' && !xemNV} dienThoai={dienThoai} soTb={tbChuaDoc} onMo={moManHinh} />}
       {manHinh === 'ngay' && !that && (
         <CuoiNgay chiNhanh={chiNhanh} dienThoai={dienThoai} laGD={laGD} onMo={(k) => { moManHinh(k); if (k === 'ban') setDtMan('chon'); }}
           hoaDonsCN={daBan.filter((h) => !h.mau && h.chiNhanh === chiNhanh)} traHangsCN={traHangs.filter((t) => t.chiNhanh === chiNhanh)} soTb={tbChuaDoc}
